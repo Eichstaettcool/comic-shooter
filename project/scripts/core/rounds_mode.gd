@@ -384,9 +384,12 @@ func _spawn_one(mtype: int) -> void:
 			m.set("max_health", maxi(1, int(round(float(hp_max_alt) * ratio))))
 			m.set("current_health", maxi(1, int(round(float(hp_alt) * ratio))))
 			# Schaden ebenfalls auf den Plandwert (sonst ist Volt doppelt so hart)
+			# WICHTIG: die Eigenschaft heisst `damage_amount`, nicht `damage`.
+			# Mit dem falschen Namen lief das set() ins Leere (dynamische
+			# Eigenschaft) - der Schadensausgleich war wirkungslos.
 			var dmg_plan: int = Balance.basis_dmg(plan_typ)
-			if int(m.get("damage")) != dmg_plan:
-				m.set("damage", dmg_plan)
+			if int(m.get("damage_amount")) != dmg_plan:
+				m.set("damage_amount", dmg_plan)
 			if not _hp_ausgleich_gemeldet:
 				_hp_ausgleich_gemeldet = true
 				print("[RUNDEN][HP] plan=%s(%d HP) karte=%s(%d HP) faktor=%.2f runde=%d" % [

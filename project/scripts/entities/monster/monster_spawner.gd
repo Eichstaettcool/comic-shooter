@@ -135,19 +135,16 @@ func _process(delta: float) -> void:
 		_next_phase()
 
 	# ---------- Boss-Kadenz (ersetzt den 120-s-Timer) ----------
-	# v1.60: BUG - stand hier der Mini zuerst, gewann er JEDES Mal, wenn beide
-	# faellig waren (mini_alle 150 < boss_alle 300, also immer bei t=540, 840 …).
-	# Ergebnis: der Biom-Boss ist im Endlos-Modus nie erschienen, nur Minis.
-	# Jetzt hat der grosse Boss Vorrang, der Mini rutscht nach.
+	# v1.61: Entscheidung liegt in Balance.boss_due() - dieselbe Funktion prueft
+	# das Gate (Balance.boss_plan), damit Regel und Test nicht auseinanderlaufen.
 	if _boss_art == "" and not _boss_wartet():
-		if t >= _boss_naechste:
-			_boss_naechste += (boss_alle_diag if boss_alle_diag > 0.0 else float(Balance.data(stufe)["boss_alle"]))
-			print("[BAL][BOSS] kadenz=biom faellig t=%.0f naechste=%.0f" % [t, _boss_naechste])
-			_boss_start("biom")
-		elif t >= _mini_naechste:
-			_mini_naechste += float(Balance.data(stufe)["mini_alle"])
-			print("[BAL][BOSS] kadenz=mini faellig t=%.0f naechste=%.0f" % [t, _mini_naechste])
-			_boss_start("mini")
+		var due: Dictionary = Balance.boss_due(t, stufe, _mini_naechste, _boss_naechste, boss_alle_diag)
+		_mini_naechste = float(due["mini_naechste"])
+		_boss_naechste = float(due["boss_naechste"])
+		if str(due["art"]) != "":
+			print("[BAL][BOSS] kadenz=%s faellig t=%.0f naechste_mini=%.0f naechste_boss=%.0f" % [
+				str(due["art"]), t, _mini_naechste, _boss_naechste])
+			_boss_start(str(due["art"]))
 
 	# ---------- Laufender Boss: keine Adds (Spec K4) ----------
 	if _boss_adds_log and not _boss_lebt():

@@ -1043,6 +1043,14 @@ func _run() -> void:
 		await _hatmatrix()
 		get_tree().quit()
 		return
+	if mode == "hatgate":
+		await _hatgate()
+		get_tree().quit()
+		return
+	if mode == "lanhost" or mode == "lanjoin":
+		await _langate(mode == "lanhost")
+		get_tree().quit()
+		return
 	if mode == "chestvar":
 		await _chestvar()
 		get_tree().quit()
@@ -1096,6 +1104,22 @@ func _run() -> void:
 		get_tree().quit()
 		return
 	# v1.56 A1: Modell-Tabelle 3 Modi x 4 Stufen (Single Source of Truth)
+	if mode == "bosscadence":
+		for st in Balance.STUFEN:
+			var plan: Array = Balance.boss_plan(st, 1200.0)
+			var biom: Array = []
+			var mini: Array = []
+			for e in plan:
+				if str(e["art"]) == "biom":
+					biom.append(float(e["t"]))
+				else:
+					mini.append(float(e["t"]))
+			print("[BOSSCAD] stufe=%s biom=%d %s mini=%d erste=%s" % [
+				st, biom.size(), str(biom.slice(0, 4)), mini.size(),
+				str(mini.slice(0, 3))])
+		get_tree().quit()
+		return
+
 	if mode == "balmodel":
 		await get_tree().process_frame
 		_balmodel()
@@ -9703,3 +9727,154 @@ func _shots158() -> void:
 	gm.set("gems", gems0)
 	gm.call("_save_profile")
 	print("[SHOTS][ENDE] profil_zurueck gold=%d gems=%d" % [int(gm.get("gold")), int(gm.get("gems"))])
+
+
+# ---------------------------------------------------------------
+# v1.61: HUT-GATE - prueft jeden Hut auf jeder Figur gegen das
+# GEMESSENE Augenband der Figur. Beantwortet genau die Fragen aus dem
+# Spieltest: "Auge verdeckt", "Hut haengt im Gesicht", "Hut schwebt",
+# "Hut abgeschnitten".
+# Ergebniszeilen:
+#   [HATGATE][FEHLER] rig=..(NAME) hut=..(NAME) problem=.. augen_px=.. luecke=.. bbox=..
+#   [HATGATE][ERGEBNIS] kombis=N fehler=M
+# ---------------------------------------------------------------
+
+func _hatgate() -> void:
+	for _f in range(6):
+		await get_tree().process_frame
+	var rigs: int = TextureManager.RIG_NAMES.size()
+	var huete: int = TextureManager.HAT_NAMES.size()
+	print("[HATGATE][START] rigs=%d huete=%d kombis=%d" % [rigs, huete, rigs * (huete - 1)])
+	var fehler: Array = []
+	var zellen: Array = []
+	var nur_rig: String = OS.get_environment("COMIC_HATGATE_RIG")
+	for r in range(rigs):
+		if nur_rig != "" and str(TextureManager.RIG_NAMES[r]) != nur_rig:
+			continue
+		var body: Image = GenCharacters._rig_body(r, Color(0.20, 0.60, 1.0), Color(0.15, 0.25, 0.55), false, true)
+		var head: Dictionary = GenCharacters._head_metrics(body)
+		var kopf_top: int = int(head.get("top", 20.0))
+		var eye_top: int = int(head.get("eye_top", kopf_top + 8.0))
+		var eye_bot: int = int(head.get("eye_bot", eye_top))
+		var links: int = int(head.get("links", 20.0))
+		var rechts: int = int(head.get("rechts", 44.0))
+		var ok_zeile: int = 0
+		for h in range(1, huete):
+			var layer: Image = GenCharacters._hat_layer_fast(h, head, 1.0, r)
+			var lw: int = layer.get_width()
+			var lh: int = layer.get_height()
+			var bb: Rect2i = _img_bbox(layer)
+			var augen_px: int = 0
+			var unten: int = -1
+			for y in range(lh):
+				for x in range(maxi(0, links - 2), mini(lw, rechts + 3)):
+					if layer.get_pixel(x, y).a > 0.30:
+						if y >= eye_top and y <= eye_bot:
+							augen_px += 1
+						unten = maxi(unten, y)
+			var luecke: int = kopf_top - (bb.position.y + bb.size.y)   # negativ = ueberlappt
+			var status: String = "ok"
+			if bb.position.y <= 0:
+				status = "ABGESCHNITTEN_OBEN"
+			elif bb.position.x <= 0 or bb.position.x + bb.size.x >= lw:
+				status = "ABGESCHNITTEN_SEITE"
+			elif augen_px >= 6:
+				status = "AUGE_VERDECKT"
+			elif unten >= eye_top:
+				status = "IM_GESICHT"
+			elif luecke >= 10:
+				status = "SCHWEBT"
+			if status == "ok":
+				ok_zeile += 1
+			else:
+				fehler.append({"rig": r, "hat": h, "status": status})
+				print("[HATGATE][FEHLER] rig=%d(%s) hut=%d(%s) problem=%s augen_px=%d luecke=%d bbox=%s" % [
+					r, TextureManager.RIG_NAMES[r], h, TextureManager.HAT_NAMES[h], status, augen_px, luecke, str(bb)])
+			zellen.append({"rig": r, "hat": h, "status": status, "augen": augen_px})
+		print("[HATGATE][ZEILE] rig=%d(%s) kopf_top=%d augen=%d..%d kopf_breite=%d..%d ok=%d" % [
+			r, TextureManager.RIG_NAMES[r], kopf_top, eye_top, eye_bot, links, rechts, ok_zeile])
+	print("[HATGATE][ERGEBNIS] kombis=%d fehler=%d" % [zellen.size(), fehler.size()])
+	var nach: Dictionary = {}
+	for f in fehler:
+		nach[str(f["status"])] = int(nach.get(str(f["status"]), 0)) + 1
+	print("[HATGATE][SUMME] %s" % str(nach))
+
+
+# ---------------------------------------------------------------
+# v1.61: LAN-GATE - automatischer Koop-Test auf EINEM Rechner.
+# Zwei Instanzen: eine mit COMIC_LANTEST=lanhost, eine mit lanjoin.
+# Beide starten einen Lauf, spielen 12 s und loggen, was sie sehen.
+# Kriterium: beide Seiten haben Gegner, beide Seiten denselben
+# Modus, keine Desync-/Fehlerzeilen.
+# ---------------------------------------------------------------
+
+func _langate(als_host: bool) -> void:
+	for _f in range(20):
+		await get_tree().process_frame
+	var port: String = OS.get_environment("COMIC_ENET_PORT")
+	var warte: float = 0.0
+	if als_host:
+		print("[LANGATE][HOST] start port=%s" % (port if port != "" else "standard"))
+		var r: String = str(NetManager.host_game(2))
+		print("[LANGATE][HOST] host_game=%s" % r)
+	else:
+		print("[LANGATE][JOIN] start ziel=127.0.0.1")
+		await get_tree().create_timer(2.5).timeout
+		var r2: String = str(NetManager.join_game("127.0.0.1"))
+		print("[LANGATE][JOIN] join_game=%s" % r2)
+	# Auf Partner warten (max 12 s)
+	while warte < 12.0:
+		await get_tree().create_timer(0.5).timeout
+		warte += 0.5
+		if NetManager.has_partner():
+			break
+	print("[LANGATE][PARTNER] da=%s wartezeit=%.1f" % [str(NetManager.has_partner()), warte])
+	if not NetManager.has_partner():
+		print("[LANGATE][ERGEBNIS] ergebnis=FEHLER grund=kein_partner")
+		return
+	# Lauf starten (Host startet, Client folgt der Szene)
+	if als_host:
+		NetManager.begin_run()
+		await get_tree().create_timer(1.0).timeout
+		gm.call("set_active_map", "earth")
+		gm.call("set_game_mode", 0)
+		gm.call("start_game", true, true)
+	else:
+		await get_tree().create_timer(1.5).timeout
+	# 12 s mitspielen
+	var t0: float = Time.get_ticks_msec() / 1000.0
+	var max_monster: int = 0
+	var summe: int = 0
+	var messungen: int = 0
+	var partner_seen: int = 0
+	var frames: Array = []
+	var letzte_us: int = Time.get_ticks_usec()
+	while Time.get_ticks_msec() / 1000.0 - t0 < 12.0:
+		await get_tree().process_frame
+		var jetzt_us: int = Time.get_ticks_usec()
+		frames.append(float(jetzt_us - letzte_us) / 1000.0)
+		letzte_us = jetzt_us
+		var n: int = get_tree().get_nodes_in_group("monsters").size()
+		max_monster = maxi(max_monster, n)
+		summe += n
+		messungen += 1
+		if NetManager.has_partner():
+			partner_seen += 1
+		var p = gm.get("player")
+		if p != null and is_instance_valid(p):
+			_bot_decide(p, _bot_params("anfaenger"), Time.get_ticks_msec() / 1000.0 - t0)
+	var schnitt: float = float(summe) / float(maxi(1, messungen))
+	# Frame-Statistik (C4): p50/p95 in Millisekunden - Ruckeln sieht man hier,
+	# auch wenn der FPS-Zaehler "hoch" anzeigt.
+	frames.sort()
+	var p50: float = 0.0
+	var p95: float = 0.0
+	if frames.size() > 0:
+		p50 = float(frames[int(frames.size() * 0.50)])
+		p95 = float(frames[int(mini(frames.size() - 1, int(frames.size() * 0.95)))])
+	print("[LANGATE][FRAME] rolle=%s frames=%d p50=%.1fms p95=%.1fms max=%.1fms" % [
+		"host" if als_host else "client", frames.size(), p50, p95,
+		float(frames[frames.size() - 1]) if frames.size() > 0 else 0.0])
+	print("[LANGATE][ERGEBNIS] rolle=%s partner=%s monster_max=%d monster_schnitt=%.2f modus=%d karte=%s laufend=%s" % [
+		"host" if als_host else "client", str(NetManager.has_partner()), max_monster, schnitt,
+		int(gm.get("game_mode")), str(gm.get("active_map")), str(gm.get("is_playing"))])

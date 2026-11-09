@@ -488,6 +488,37 @@ static func erholung_nach_boss(stufe: String) -> float:
 # Wellen-Modus: Boss-Takt (ersetzt Runde 16 "jede 5.")
 # ============================================================
 
+static func boss_due(t: float, stufe: String, mini_naechste: float, boss_naechste: float,
+		boss_alle_override: float = -1.0) -> Dictionary:
+	# v1.61: Die Kadenz-Regel steht ab jetzt HIER und wird vom Spawner und vom
+	# Pruef-Gate gemeinsam benutzt (testbar statt "Glueckslauf").
+	# WICHTIG: der grosse Boss hat Vorrang. Stand der Mini zuerst, verschluckte
+	# er bei jedem gemeinsamen Termin den Biom-Boss (v1.59-Fehler, X-B86).
+	if t >= boss_naechste:
+		var alle: float = boss_alle_override if boss_alle_override > 0.0 else float(data(stufe)["boss_alle"])
+		return { "art": "biom", "boss_naechste": boss_naechste + alle, "mini_naechste": mini_naechste }
+	if t >= mini_naechste:
+		return { "art": "mini", "boss_naechste": boss_naechste,
+			"mini_naechste": mini_naechste + float(data(stufe)["mini_alle"]) }
+	return { "art": "", "boss_naechste": boss_naechste, "mini_naechste": mini_naechste }
+
+
+static func boss_plan(stufe: String, bis_s: float) -> Array:
+	# Simuliert die Kadenz ohne Spiel - fuer das Pruef-Gate.
+	var mini: float = float(data(stufe)["mini_ab"])
+	var boss: float = float(data(stufe)["boss_ab"])
+	var out: Array = []
+	var t: float = 0.0
+	while t <= bis_s:
+		t += 0.5
+		var r: Dictionary = boss_due(t, stufe, mini, boss)
+		if str(r["art"]) != "":
+			out.append({ "t": t, "art": str(r["art"]) })
+		mini = float(r["mini_naechste"])
+		boss = float(r["boss_naechste"])
+	return out
+
+
 static func boss_welle(welle: int) -> bool:
 	return welle >= 5 and welle % 5 == 0
 
