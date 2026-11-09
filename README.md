@@ -4,7 +4,7 @@ Top-down-Comic-Shooter für Desktop (Windows) und Android. Vier Welten, drei
 Spielmodi, Bosse, LAN-Koop und ein Shop mit Kisten und Glücksautomaten.
 Godot 4.7, GDScript, Mobile-first mit Touch-Steuerung und virtuellen Sticks.
 
-**Aktuelle Version: 1.58**
+**Aktuelle Version: 1.59**
 
 ![Startseite](screenshots/01-startseite.png)
 
@@ -18,7 +18,8 @@ Godot 4.7, GDScript, Mobile-first mit Touch-Steuerung und virtuellen Sticks.
 
 Vier Schwierigkeitsstufen: Leicht, Normal, Schwer, Hardcore. Die Balance läuft
 über **Druck** (Gegner-HP pro Sekunde gegen den Spieler-DPS), nicht über starre
-HP-Multiplikatoren — dadurch bleibt das Tempo in jeder Stufe spielbar.
+HP-Multiplikatoren. Dazu ein Mindestbesatz: es sind immer Gegner im Feld, ohne
+dass man die Karte absuchen muss.
 
 ## Die vier Welten
 

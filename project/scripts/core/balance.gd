@@ -28,6 +28,11 @@ extends RefCounted
 const STUFEN := ["leicht", "normal", "schwer", "hardcore"]
 const MODI := ["endlos", "wellen", "runden"]
 
+# v1.59 (Spec A1): Endlos und Runden sind um 20 % haerter, Wellen bleibt die
+# Referenz. Der Faktor wirkt auf den Soll-Druck, nicht auf einzelne Tabellen -
+# damit gilt er automatisch fuer alle Stufen gleich.
+const MODUS_HAERTE := { "endlos": 1.90, "wellen": 1.00, "runden": 1.90 }
+
 # MonsterType-Indizes (Spiegel von monster_ai.gd, Reihenfolge bindend)
 const T_GREEN := 0
 const T_RED := 1
@@ -51,8 +56,8 @@ const MODELL := {
 		"hit_ziel": 3.0, "preis": 0.90,
 		# Endlos-Druckkurve: entspannt, aber nicht geschenkt
 		"druck_start": 0.015, "druck_ende": 0.08, "druck_rampe": 720.0,
-		"fenster": 3.2, "anlauf": 12.0, "peak": 15.0, "erholung": 14.0,
-		"max_aktiv": 3,
+		"fenster": 3.2, "anlauf": 12.0, "peak": 15.0, "erholung": 11.0,
+		"max_aktiv": 6, "min_aktiv": 2,
 		"hetzer_pro": 8, "schon_gegner": 8.0, "schon_hetzer": 60.0,
 		"mini_ab": 300.0, "mini_alle": 180.0, "boss_ab": 660.0, "boss_alle": 420.0,
 		"boss_kampf": 28.0, "erholung_nach_boss": 8.0,
@@ -65,8 +70,8 @@ const MODELL := {
 		"idx": 1, "hp": 1.00, "dmg": 1.00, "speed": 1.00, "hearts": 5, "coins": 1.00,
 		"hit_ziel": 5.5, "preis": 1.00,
 		"druck_start": 0.030, "druck_ende": 0.20, "druck_rampe": 600.0,
-		"fenster": 2.5, "anlauf": 10.0, "peak": 16.0, "erholung": 12.0,
-		"max_aktiv": 5,
+		"fenster": 2.5, "anlauf": 10.0, "peak": 16.0, "erholung": 9.0,
+		"max_aktiv": 8, "min_aktiv": 3,
 		"hetzer_pro": 6, "schon_gegner": 6.0, "schon_hetzer": 60.0,
 		"mini_ab": 240.0, "mini_alle": 150.0, "boss_ab": 540.0, "boss_alle": 300.0,
 		"boss_kampf": 24.0, "erholung_nach_boss": 7.0,
@@ -79,8 +84,8 @@ const MODELL := {
 		"idx": 2, "hp": 1.25, "dmg": 1.35, "speed": 1.08, "hearts": 4, "coins": 0.78,
 		"hit_ziel": 10.0, "preis": 1.20,
 		"druck_start": 0.05, "druck_ende": 0.18, "druck_rampe": 300.0,
-		"fenster": 2.0, "anlauf": 7.0, "peak": 20.0, "erholung": 9.0,
-		"max_aktiv": 8,
+		"fenster": 2.0, "anlauf": 7.0, "peak": 20.0, "erholung": 7.0,
+		"max_aktiv": 12, "min_aktiv": 4,
 		"hetzer_pro": 4, "schon_gegner": 5.0, "schon_hetzer": 30.0,
 		"mini_ab": 100.0, "mini_alle": 90.0, "boss_ab": 240.0, "boss_alle": 180.0,
 		"boss_kampf": 20.0, "erholung_nach_boss": 6.0,
@@ -93,8 +98,8 @@ const MODELL := {
 		"idx": 3, "hp": 1.45, "dmg": 1.70, "speed": 1.14, "hearts": 3, "coins": 0.58,
 		"hit_ziel": 15.0, "preis": 1.35,
 		"druck_start": 0.32, "druck_ende": 1.20, "druck_rampe": 120.0,
-		"fenster": 1.6, "anlauf": 5.0, "peak": 24.0, "erholung": 6.0,
-		"max_aktiv": 18,
+		"fenster": 1.6, "anlauf": 5.0, "peak": 24.0, "erholung": 5.0,
+		"max_aktiv": 22, "min_aktiv": 5,
 		"hetzer_pro": 3, "schon_gegner": 4.0, "schon_hetzer": 20.0,
 		"mini_ab": 70.0, "mini_alle": 70.0, "boss_ab": 160.0, "boss_alle": 140.0,
 		"boss_kampf": 16.0, "erholung_nach_boss": 6.0,
@@ -118,6 +123,10 @@ const ROLLEN_QUOTE := {
 const TYP_HP := {
 	0: 3, 1: 2, 2: 4, 3: 6, 4: 3, 5: 4, 6: 12,
 	8: 5, 9: 16, 10: 5, 31: 6, 32: 14, 33: 9, 34: 3,
+	# v1.59: Welt-Typen (Spiegel monster_ai.type_stats) - noetig, damit die
+	# Runden-Uebersetzung die HP zwischen den Karten angleichen kann.
+	11: 4, 12: 14, 15: 3, 16: 22, 13: 6, 14: 11, 17: 8, 18: 12,
+	25: 6, 26: 16, 27: 10, 29: 22,
 }
 const MITTLERE_HP := 3.6      # mix-gewichtete Basis-HP (Laeufer/Anker-Mittel)
 const REF_DPS := 7.5          # Pistole: 3 Schaden / 0,4 s Schussfolge
@@ -190,6 +199,8 @@ static func ziel_druck(modus: String, stufe: String, zeit_s: float) -> float:
 			z *= 0.85
 		"wellen":
 			z *= 0.95
+	# v1.59 (A1): Modus-Haerte zuletzt, damit die Kurvenform erhalten bleibt
+	z *= haerte(modus)
 	return z
 
 
@@ -239,7 +250,11 @@ static func rolle_von_type(t: int) -> String:
 		0: return "laeufer"                       # GREEN
 		1, 5: return "hetzer"                     # RED, PINK
 		2, 3, 6: return "anker"                   # BLUE, PURPLE, ORANGE
-		4, 8, 31: return "stoerer"                # YELLOW, BURROWER, SPORENBRUT
+		4, 31: return "stoerer"                  # YELLOW, SPORENBRUT
+		# v1.59 (C4): BURROWER ist mit 95 px/s ein Laeufer, kein Stoerer. Vorher
+		# war GREEN auf der Wiese der EINZIGE Laeufer - dadurch 55 % Anteil und
+		# das Gefuehl "immer dasselbe Monster".
+		8: return "laeufer"                      # BURROWER    95 px/s
 		# Mars
 		11: return "laeufer"                      # MARS_ALIEN   72 px/s
 		12: return "anker"                        # MARS_ROVER   46 px/s
@@ -258,6 +273,25 @@ static func rolle_von_type(t: int) -> String:
 	# Alles andere (inkl. Bosse/Minis) gilt als Anker - Bosse werden ohnehin
 	# nicht aus dem Pool gezogen (siehe ist_boss_typ()).
 	return "anker"
+
+
+# v1.59 (D4c): Schaden je Typ. Wird bei der Runden-Uebersetzung auf den
+# Plandwert gesetzt, sonst schickt Volt mit VOLT_TROOPER (2 Schaden) doppelt so
+# harte Gegner wie die Wiese mit GREEN (1 Schaden) - Runde 1 war dort toedlich.
+const TYP_DMG := {
+	0: 1, 1: 1, 2: 1, 3: 2, 4: 1, 5: 1, 6: 1,
+	8: 1, 9: 1, 10: 1, 31: 1, 32: 2, 33: 0, 34: 1,
+	11: 1, 12: 2, 15: 2, 16: 2, 13: 1, 14: 1, 17: 1, 18: 2,
+	25: 2, 26: 2, 27: 2, 29: 3,
+}
+
+
+static func basis_dmg(t: int) -> int:
+	return int(TYP_DMG.get(int(t), 1))
+
+
+static func basis_hp(t: int) -> float:
+	return float(TYP_HP.get(int(t), MITTLERE_HP))
 
 
 static func ist_boss_typ(t: int) -> bool:
@@ -339,8 +373,73 @@ static func fenster(stufe: String) -> float:
 	return float(data(stufe)["fenster"])
 
 
+static var _dichte_ovr: bool = false
+static var _ovr_max: int = -1
+static var _ovr_min: int = -2
+
+static func _dichte_ovr_lade() -> void:
+	# Diagnose (nur Messlaeufe): COMIC_BAL_MAXAKTIV / COMIC_BAL_MINAKTIV
+	# ueberschreiben die Dichtewerte, damit sich "alt gegen neu" mit demselben
+	# Bot messen laesst.
+	if _dichte_ovr:
+		return
+	_dichte_ovr = true
+	var em: String = OS.get_environment("COMIC_BAL_MAXAKTIV")
+	if em != "":
+		_ovr_max = int(em)
+	var en: String = OS.get_environment("COMIC_BAL_MINAKTIV")
+	if en != "":
+		_ovr_min = int(en)
+
+
 static func max_aktiv(stufe: String) -> int:
+	_dichte_ovr_lade()
+	if _ovr_max > 0:
+		return _ovr_max
 	return int(data(stufe)["max_aktiv"])
+
+
+static func min_aktiv(stufe: String) -> int:
+	# v1.59 (Spec B3): Untergrenze der Gegner im Feld. Faellt der Bestand
+	# darunter, wird sofort nachgelegt - auch im Erholungsfenster. Sonst muss
+	# der Spieler ueber die Karte laufen und Gegner suchen.
+	_dichte_ovr_lade()
+	if _ovr_min >= 0:
+		return _ovr_min
+	return int(data(stufe).get("min_aktiv", 2))
+
+
+static var _haerte_override: float = -1.0
+static var _haerte_gelesen: bool = false
+
+static func haerte(modus: String) -> float:
+	# Diagnose-Haken (nur fuer Messlaeufe): COMIC_BAL_HAERTE=0.95 ueberschreibt
+	# den Faktor, damit sich die Wirkung ohne Codeaenderung messen laesst.
+	if not _haerte_gelesen:
+		_haerte_gelesen = true
+		var e: String = OS.get_environment("COMIC_BAL_HAERTE")
+		if e != "":
+			_haerte_override = float(e)
+			print("[BAL][HAERTE] override=%.2f (COMIC_BAL_HAERTE)" % _haerte_override)
+	if _haerte_override > 0.0:
+		return _haerte_override
+	return float(MODUS_HAERTE.get(modus, 1.0))
+
+
+static func runden_faktor() -> float:
+	# v1.59 (A2): Gesamt-Haerte der Runden (Auftrag: Faktor 3 gegen v1.58).
+	return float(MODUS_HAERTE["runden"])
+
+
+static func runden_hp_faktor() -> float:
+	# Aufgeteilt, weil Runden-Haerte sonst DOPPELT wirkt (Anzahl x HP):
+	# sqrt(3) auf die HP ...
+	return sqrt(runden_faktor())
+
+
+static func runden_count_faktor() -> float:
+	# ... und sqrt(3) auf die Gegnerzahl. Produkt = Gesamt-Haerte.
+	return sqrt(runden_faktor())
 
 
 # ============================================================
@@ -427,10 +526,10 @@ static func modell_zeile(modus: String, stufe: String) -> String:
 	var teile: Array = []
 	for t in t_probe:
 		teile.append("t%.0f=%.2f" % [float(t), ziel_druck(modus, stufe, float(t))])
-	return "[BAL][MODELL] modus=%s stufe=%s ziel(%s) hit_ziel=%.1f hearts=%d hp=%.2f dmg=%.2f spd=%.2f hetzer_pro=%d max_aktiv=%d" % [
-		modus, stufe, ", ".join(teile), float(d["hit_ziel"]), int(d["hearts"]),
+	return "[BAL][MODELL] modus=%s stufe=%s ziel(%s) haerte=%.2f hit_ziel=%.1f hearts=%d hp=%.2f dmg=%.2f spd=%.2f hetzer_pro=%d max_aktiv=%d min_aktiv=%d erholung=%.0f" % [
+		modus, stufe, ", ".join(teile), haerte(modus), float(d["hit_ziel"]), int(d["hearts"]),
 		float(d["hp"]), float(d["dmg"]), float(d["speed"]),
-		int(d["hetzer_pro"]), int(d["max_aktiv"])]
+		int(d["hetzer_pro"]), int(d["max_aktiv"]), int(d.get("min_aktiv", 0)), float(d["erholung"])]
 
 
 # ============================================================

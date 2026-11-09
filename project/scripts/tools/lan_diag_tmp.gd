@@ -8797,6 +8797,10 @@ func _hatfit155() -> void:
 func _balmodel() -> void:
 	print("[BAL][START] modell version=%s dps=%.2f stufen=%s" % [
 		str(gm.get("APP_VERSION")), Balance.spieler_dps(), str(Balance.STUFEN)])
+	# v1.59: Modelltabelle je Modus x Stufe inkl. Haerte, Dichte und Phasen
+	for m_tab in Balance.MODI:
+		for s_tab in Balance.STUFEN:
+			print(Balance.modell_zeile(m_tab, s_tab))
 	var fehler: int = 0
 	var t_probe: float = 120.0
 	for modus in ["endlos", "wellen"]:
@@ -9126,10 +9130,20 @@ func _bot_decide(p: Node, par: Dictionary, sim_t: float) -> void:
 	# Grundverhalten: auf das Ziel zu, leicht kreisend (so trifft der Held -
 	# geschossen wird in die LAUFrichtung). Abstossung haelt Abstand zur Menge,
 	# Panik-Flucht erst unter 70 px.
-	if best_d < 70.0:
+	# v1.59: Der Held schiesst in die LAUFRICHTUNG, die Zielhilfe rastet aber
+	# im Kegel von 31 Grad ein. Ein Mensch kreist deshalb SCHRAEG am Ziel
+	# vorbei: er trifft (Einrasten) und haelt trotzdem Abstand. Genau so misst
+	# der Bot jetzt - 20 Grad Versatz, unter 120 px wird geflohen.
+	var versatz: float = 0.35
+	# v1.59: Der Held schiesst in die LAUFRICHTUNG, die Zielhilfe rastet aber im
+	# Kegel von 31 Grad ein. Der Bot kreist deshalb SCHRAEG am Ziel vorbei:
+	# er trifft (Einrasten) und haelt Abstand. Unter 120 px wird geflohen.
+	if best_d < 120.0:
 		dir = -to_m + strafe * 0.40 + repuls * 0.60
+	elif best_d < 260.0:
+		dir = to_m.rotated(versatz) + repuls * 0.25
 	else:
-		dir = to_m * 0.50 + strafe * 0.55 + repuls * 0.45
+		dir = to_m.rotated(versatz * 0.5) + repuls * 0.20
 	# Kartenrand meiden (sonst klebt der Bot in der Ecke)
 	var wb: Rect2 = gm.call("get_map_bounds")
 	if pos.x < wb.position.x + 260.0:
@@ -9142,15 +9156,15 @@ func _bot_decide(p: Node, par: Dictionary, sim_t: float) -> void:
 		dir.y -= 1.0
 	if dir.length() < 0.01:
 		dir = to_m
-	# Positionsfehler (Spec 4.1 "kein perfektes Kiting"): mit kleiner
-	# Wahrscheinlichkeit entscheidet der Bot falsch - laeuft in die Menge,
-	# in die Ecke oder steht still. Genau so entstehen Treffer bei Anfaengern.
 	if randf() < float(par.get("fehler", 0.05)):
 		var w: float = randf() * TAU
 		dir = Vector2(cos(w), sin(w))
 	p.set("input_direction", dir.normalized())
 	# Trefferquote: Fehlschuss = dieser Tick wird nicht gefeuert
-	p.set("shoot_held", best_d < 470.0 and randf() <= float(par["treffer"]))
+	# Schiessen, solange das Ziel im Kegel der Zielhilfe liegt (31 Grad)
+	var win: float = absf(dir.normalized().angle_to(to_m))
+	var zielt: bool = best_d >= 120.0 and best_d < 560.0 and win < 0.50
+	p.set("shoot_held", zielt and randf() <= float(par["treffer"]))
 
 
 func _bot_shop_welle(par: Dictionary) -> void:

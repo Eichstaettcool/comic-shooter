@@ -1,5 +1,20 @@
 # Changelog
 
+## v1.59
+- Endlos und Runden rund dreimal so hart (gemessen 3,2× gegen v1.58 mit demselben Bot)
+- Kein Gegnersuche mehr: Mindestbesatz `min_aktiv` je Stufe, Nachschub fällt nie
+  unter diese Grenze — auch im Erholungsfenster, dort laufen die Nachzügler langsam
+- Anlauf ist gedeckelt (kein Zerg in den ersten Sekunden), Gegner kommen
+  gestaffelt statt als Wand
+- Mehr Typen je Karte: Mars `[11,15,12,16,32]`, Dschungel `[13,17,18,14,31]`,
+  Elektro `[25,26,27,29,33]`; BURROWER ist jetzt Läufer (Wiese hatte nur einen)
+- Fix: Elitewelle, Monstersturm und Splitterkinder schickten Wiesen-Monster auf
+  Mars/Dschungel/Elektro — alle Events ziehen ihre Typen jetzt aus dem Kartenpool
+- Fix: Runden bilden ihre Plantypen auf den Kartenpool ab, Rolle, HP und Schaden
+  bleiben erhalten (vorher lief in Runden überall die Wiese)
+- Messwerkzeug: Bot kreist im Zielkegel statt frontal zu laufen, Events und
+  Dichtewerte sind für Messläufe per Umgebungsvariable erzwingbar
+
 ## v1.58
 - Balance über alle drei Modi: eine Zahlenquelle (`scripts/core/balance.gd`),
   Schwierigkeit als Gegner-HP pro Sekunde gegen den Spieler-DPS

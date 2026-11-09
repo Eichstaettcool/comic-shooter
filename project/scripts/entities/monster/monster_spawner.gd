@@ -21,7 +21,7 @@ var active: bool = false
 var spawn_interval: float = 30.0
 var time_since_last_spawn: float = 0.0
 var game_manager: Node = null
-var spawn_distance: float = 700.0
+var spawn_distance: float = 430.0     # v1.59 (B2): knapp ausserhalb des Bildes
 var min_interval: float = 10.0
 var quality_mult: float = 1.0      # Grafikstufe: laengere Abstaende = weniger Last
 var max_monsters: int = 140        # Grafikstufe: harte Obergrenze gleichzeitig
@@ -48,9 +48,17 @@ var _budget: float = 0.0            # kontinuierliches Spawn-Budget (Gegner)
 var _pool_gemeldet: bool = false
 var _fallback_gemeldet: bool = false
 var _erster_schub: bool = false
+var _dichte_t: float = 0.0          # v1.59 (B3): Takt fuer den Mindestbesatz
+var _typen_gesehen: Dictionary = {}   # v1.59 (C3): Typverteilung je Lauf
+var _typ_log_t: float = 0.0
 
 
 func start_spawning(first_delay: float, interval: float, gm: Node) -> void:
+	# Diagnose (nur Messlaeufe): Spawnabstand ueberschreibbar
+	var e_dist: String = OS.get_environment("COMIC_BAL_DIST")
+	if e_dist != "":
+		spawn_distance = float(e_dist)
+		print("[BAL][SPAWN] dist=%.0f (override)" % spawn_distance)
 	game_manager = gm
 	spawn_interval = interval
 	time_since_last_spawn = 0.0
@@ -140,6 +148,9 @@ func _process(delta: float) -> void:
 		if _erholung_log_t >= 1.0:
 			_erholung_log_t = 0.0
 			print("[BAL][ERHOLUNG] modus=endlos spawn=0 gegner_aktiv=%d dauer=%.1f" % [_count_aktiv(), phase_left])
+		# v1.59 (B3): Auch in der Erholung wird der Mindestbesatz gehalten -
+		# die Nachzuegler laufen langsam (0.6), damit das Fenster nicht leer wird.
+		_dichte_tick(delta, true)
 		return
 	_clear_slow()
 
@@ -154,9 +165,22 @@ func _process(delta: float) -> void:
 	var f: float = Balance.fenster(stufe)
 	burst_t += delta
 	if phase == "anlauf":
-		if burst_t >= f * 1.2:
+		# v1.59 (B5/B7): dichter takten, aber GEDECKELT. Vorher schob der Anlauf
+		# alle 0,9*fenster drei Gegner nach, ohne Obergrenze - nach 5 s standen
+		# 6 Gegner im Feld und der Anfaenger-Bot starb bei t=10 s
+		# (Beleg: treffer60=13.3, kills=1). Jetzt hoechstens min_aktiv im Feld.
+		if burst_t >= f * 0.9:
 			burst_t = 0.0
-			_spawn_schub(3, "laeufer")
+			var ziel_an: int = mini(Balance.min_aktiv(stufe), Balance.max_aktiv(stufe))
+			var fehlt: int = ziel_an - _count_aktiv()
+			if fehlt > 0:
+				# v1.59b: Anlauf-Gegner kommen von WEIT (600-760 px) und laufen
+				# herein. Mit 430 px standen sie nach 2 s geschlossen am Spieler
+				# (Messung B: tot bei t=37 s, treffer60=9.6).
+				_spawn_schub(mini(2, fehlt), "laeufer", 600.0, 760.0)
+				print("[BAL][ANLAUF] nachschub=%d ziel=%d aktiv=%d zerg=false t=%.1f" % [
+					mini(3, fehlt), ziel_an, _count_aktiv(), t])
+		_dichte_tick(delta, false)
 		return
 	# Peak: kontinuierliches Budget statt "mindestens 1 Gegner je Fenster"
 	var ziel: float = Balance.ziel_druck("endlos", stufe, t)
@@ -170,6 +194,8 @@ func _process(delta: float) -> void:
 		if n > 0:
 			druck = Balance.druck(float(n), hpm, maxf(0.1, float(n) / maxf(0.001, rate)))
 			_spawn_schub(n, "")
+	_dichte_tick(delta, false)
+	_typen_log(delta)
 	var log_t: float = float(int(t / 10) * 10)
 	if log_t != float(int((t - delta) / 10) * 10):
 		print("[BAL][MODELL] modus=endlos stufe=%s t=%.0f druck=%.2f ziel=%.2f abweichung=%+.2f hp=%.2f rate=%.2f/s budget=%.2f aktiv=%d" % [
@@ -264,7 +290,52 @@ func _anker_tick(delta: float) -> void:
 # Spawn mit Rollen-Mix + Hetzer-Limit
 # ============================================================
 
-func _spawn_schub(n: int, nur_rolle: String) -> void:
+func _typen_log(delta: float) -> void:
+	# v1.59 (C3): Beleg, dass sich die Gegner je Karte abwechseln.
+	_typ_log_t += delta
+	if _typ_log_t < 15.0 or _typen_gesehen.is_empty():
+		return
+	_typ_log_t = 0.0
+	var gesamt: int = 0
+	var max_anteil: float = 0.0
+	var teile: Array = []
+	for k in _typen_gesehen.keys():
+		var n_k: int = int(_typen_gesehen[k])
+		gesamt += n_k
+	for k2 in _typen_gesehen.keys():
+		var n2: int = int(_typen_gesehen[k2])
+		var anteil: float = float(n2) / float(maxi(1, gesamt))
+		max_anteil = maxf(max_anteil, anteil)
+		teile.append("%s:%d(%.2f)" % [Rounds.type_name(int(k2)), n2, anteil])
+	print("[BAL][TYPEN] karte=%s anzahl=%d max_anteil=%.2f t=%.0f verteilung={%s}" % [
+		str(game_manager.get("active_map")), _typen_gesehen.size(), max_anteil, t, ", ".join(teile)])
+
+
+func _dichte_tick(delta: float, langsam: bool) -> void:
+	# v1.59 (Spec B3): Mindestbesatz. Ist das Feld leerer als `min_aktiv`,
+	# wird sofort ein Gegner nachgelegt (hoechstens einer je 1,2 s), damit der
+	# Spieler nie ueber die Karte laufen muss, um Gegner zu finden.
+	var minimum: int = Balance.min_aktiv(stufe)
+	if minimum <= 0:
+		return
+	var aktiv: int = _count_aktiv()
+	if aktiv >= minimum:
+		_dichte_t = 0.0
+		return
+	_dichte_t += delta
+	if _dichte_t < 1.2:
+		return
+	if get_tree().get_nodes_in_group("monsters").size() >= max_monsters:
+		return
+	_dichte_t = 0.0
+	var vorher: int = aktiv
+	_spawn_schub(1, "", 620.0, 780.0)
+	var nachher: int = _count_aktiv()
+	print("[BAL][DICHTE] aktiv=%d min=%d nachschub=%d langsam=%s t=%.1f" % [
+		vorher, minimum, nachher - vorher, str(langsam), t])
+
+
+func _spawn_schub(n: int, nur_rolle: String, dmin: float = -1.0, dmax: float = -1.0) -> void:
 	var gm = game_manager
 	var gewichte: Dictionary = Balance.mix_gewichte(stufe)
 	var hetzer_aktiv: int = _count_hetzer()
@@ -272,6 +343,7 @@ func _spawn_schub(n: int, nur_rolle: String) -> void:
 	var gespawnt: int = 0
 	var zaehler: Dictionary = { "laeufer": 0, "hetzer": 0, "anker": 0, "stoerer": 0 }
 	var center: Vector2 = gm.get_player_position()
+	var benutzt: Array = []          # v1.59 (C2): Typen im laufenden Schub
 	for i in range(n):
 		if aktiv + gespawnt >= Balance.max_aktiv(stufe) or get_tree().get_nodes_in_group("monsters").size() >= max_monsters:
 			break
@@ -284,16 +356,36 @@ func _spawn_schub(n: int, nur_rolle: String) -> void:
 		if rolle == "hetzer" and hetzer_aktiv >= Balance.hetzer_max(aktiv + gespawnt, stufe):
 			rolle = "laeufer"
 		var typ: int = _typ_fuer_rolle(rolle)
-		gm.spawn_monster_at(_pos_aussen(center, spawn_distance), typ)
+		# v1.59 (C2): innerhalb eines Schubs keine Doppelten, solange die Karte
+		# eine andere Rolle mit anderem Typ anbietet (sonst wirken Schwärme
+		# wie eine Kopie desselben Gegners).
+		if benutzt.has(typ):
+			for _v in range(4):
+				var rolle2: String = Balance.rolle_waehlen(stufe, gewichte, hetzer_aktiv, aktiv + gespawnt)
+				if rolle2 == "hetzer" and (t < Balance.schonfrist_hetzer(stufe) or hetzer_aktiv >= Balance.hetzer_max(aktiv + gespawnt, stufe)):
+					rolle2 = "laeufer"
+				var typ2: int = _typ_fuer_rolle(rolle2)
+				if not benutzt.has(typ2):
+					rolle = rolle2
+					typ = typ2
+					break
+		benutzt.append(typ)
+		_typen_gesehen[typ] = int(_typen_gesehen.get(typ, 0)) + 1
+		# v1.59 (B2): Abstand je Gegner streuen - sonst kommt der ganze Schub
+		# als Wand an und trifft gleichzeitig.
+		var d_a: float = spawn_distance if dmin < 0.0 else dmin
+		var d_b: float = spawn_distance * 1.45 if dmax < 0.0 else dmax
+		var dist: float = randf_range(d_a, d_b)
+		gm.spawn_monster_at(_pos_aussen(center, dist), typ)
 		if rolle == "hetzer":
 			hetzer_aktiv += 1
 		gespawnt += 1
 		zaehler[rolle] = int(zaehler[rolle]) + 1
 	if gespawnt <= 0:
 		return
-	print("[BAL][MIX] modus=endlos rolle=hetzer anteil=%.2f aktiv_max=%d gespawnt=%d mix=%s t=%.0f" % [
+	print("[BAL][MIX] modus=endlos rolle=hetzer anteil=%.2f aktiv_max=%d gespawnt=%d typen=%d mix=%s t=%.0f" % [
 		float(int(zaehler["hetzer"])) / float(gespawnt), Balance.hetzer_max(aktiv + gespawnt, stufe),
-		gespawnt, "%d/%d/%d/%d" % [int(zaehler["laeufer"]), int(zaehler["hetzer"]), int(zaehler["anker"]), int(zaehler["stoerer"])], t])
+		gespawnt, benutzt.size(), "%d/%d/%d/%d" % [int(zaehler["laeufer"]), int(zaehler["hetzer"]), int(zaehler["anker"]), int(zaehler["stoerer"])], t])
 
 
 func _pool() -> Array:
@@ -305,7 +397,8 @@ func _pool() -> Array:
 		pool = (game_manager.map_data().get("pool", []) as Array).duplicate()
 	var welt_spezifisch: bool = not pool.is_empty()
 	if not welt_spezifisch:
-		pool = [0, 1, 2, 3, 4, 5, 6]
+		# v1.59 (C4): BURROWER dazu, damit die Wiese zwei Laeufer-Typen hat
+		pool = [0, 8, 1, 2, 3, 4, 5, 6]
 		var bio: String = str(game_manager.get("biome_id")) if game_manager != null else "meadow"
 		match bio:
 			"desert": pool = pool + [8]

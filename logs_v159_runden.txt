@@ -1,0 +1,15 @@
+### karte=earth
+[RUNDEN][DIFF] stufe=normal anzahl=1.38
+[BOT][LAUF] profil=anfaenger modus=runden stufe=normal lauf=1 zeit=85.98 welle=3 tode=1 treffer=7 treffer60=4.9 schaden=123 kills=20 heilung=2 ende=tod erster_treffer=41.9
+### karte=mars
+[RUNDEN][DIFF] stufe=normal anzahl=1.38
+[RUNDEN][TYP] runde=1 plan=GREEN -> MARS_ALIEN rolle=laeufer karte=mars
+[BOT][LAUF] profil=anfaenger modus=runden stufe=normal lauf=1 zeit=32.32 welle=2 tode=1 treffer=5 treffer60=9.3 schaden=72 kills=12 heilung=0 ende=tod erster_treffer=6.1
+### karte=jungle
+[RUNDEN][DIFF] stufe=normal anzahl=1.38
+[RUNDEN][TYP] runde=1 plan=GREEN -> ROBO_APE rolle=laeufer karte=jungle
+[BOT][LAUF] profil=anfaenger modus=runden stufe=normal lauf=1 zeit=41.71 welle=2 tode=1 treffer=6 treffer60=8.6 schaden=93 kills=15 heilung=1 ende=tod erster_treffer=9.5
+### karte=volt
+[RUNDEN][DIFF] stufe=normal anzahl=1.38
+[RUNDEN][TYP] runde=1 plan=GREEN -> VOLT_TROOPER rolle=laeufer karte=volt
+[BOT][LAUF] profil=anfaenger modus=runden stufe=normal lauf=1 zeit=12.12 welle=1 tode=1 treffer=6 treffer60=29.7 schaden=12 kills=1 heilung=0 ende=tod erster_treffer=4.6

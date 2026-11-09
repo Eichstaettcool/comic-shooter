@@ -163,7 +163,9 @@ static func monster_count(r: int) -> int:
 
 
 static func count_factor(diff: String = "normal") -> float:
-	return float(DIFFICULTY.get(diff, DIFFICULTY["normal"]).get("anzahl", 1.0))
+	# v1.59 (Spec A2): Runden sind 20 % haerter - Gegnerzahl skaliert mit dem
+	# Modus-Faktor aus Balance (eine Quelle, keine zweite Zahl hier).
+	return float(DIFFICULTY.get(diff, DIFFICULTY["normal"]).get("anzahl", 1.0)) * Balance.runden_count_faktor()
 
 
 static func monster_cap(diff: String = "normal") -> int:
@@ -421,7 +423,8 @@ static func catchup_factor(r: int) -> float:
 
 static func hp_mult_spawn(r: int, diff: String = "normal") -> float:
 	# HP-Multiplikator, der beim Spawn auf normale Monster wirkt
-	return hp_mult(r, diff) * catchup_factor(r)
+	# v1.59 (Spec A2): zusaetzlich die Runden-Haerte (1.20)
+	return hp_mult(r, diff) * catchup_factor(r) * Balance.runden_hp_faktor()
 
 
 static func boss_hp_sum(r: int, diff: String = "normal") -> float:

@@ -45,6 +45,8 @@ var _inter_next: float = 5.0
 var erholung_left: float = 0.0
 var erholung_done: bool = false
 var erholung_count: int = 0
+var _typ_map_gemeldet: bool = false     # v1.59 (D4): Log nur einmal je Lauf
+var _hp_ausgleich_gemeldet: bool = false
 var round_druck: float = 0.0
 var _slow_marked: Array = []
 var _mix_ersetzt: int = 0
@@ -330,14 +332,66 @@ func process_round(delta: float) -> void:
 		_round_cleared()
 
 
+func _karten_typ(mtype: int) -> int:
+	# v1.59 (Spec D4): Die Rundentabelle (rounds.gd ROUNDS) fuehrt feste Typen
+	# 0-10 - also Wiesen-Monster. Auf Mars/Dschungel/Elektro wird der Typ auf
+	# den Pool der Karte abgebildet, die ROLLE bleibt erhalten (Hetzer bleibt
+	# Hetzer, Anker bleibt Anker). Damit sind Runden kartenfest.
+	var karte: String = str(host.get("active_map"))
+	if karte == "" or karte == "meadow":
+		return mtype
+	var pool: Array = host.map_data().get("pool", [])
+	var kandidaten: Array = []
+	for t in pool:
+		if not Balance.ist_boss_typ(int(t)):
+			kandidaten.append(int(t))
+	if kandidaten.is_empty():
+		return mtype
+	var rolle: String = Balance.rolle_von_type(mtype)
+	var passend: Array = Balance.typen_fuer_rolle(rolle, kandidaten)
+	var ziel: int = mtype
+	if passend.is_empty():
+		# Keine Rolle dieser Art auf der Karte -> irgendein Kartenmonster,
+		# aber nie ein Wiesen-Typ (das war der Fehler).
+		ziel = int(kandidaten[randi() % kandidaten.size()])
+	else:
+		ziel = int(passend[randi() % passend.size()])
+	if not _typ_map_gemeldet:
+		_typ_map_gemeldet = true
+		print("[RUNDEN][TYP] runde=%d plan=%s -> %s rolle=%s karte=%s" % [
+			round_no, Rounds.type_name(mtype), Rounds.type_name(ziel), rolle, karte])
+	return ziel
+
+
 func _spawn_one(mtype: int) -> void:
 	# v1.56 (Spec K3/A4): Hetzer-Limit gilt auch in Runden - nie mehr als
 	# 1 Hetzer je N gleichzeitig lebende Gegner (HARDCORE 1 je 3).
 	var st_bal: String = Rounds._balance_stufe(difficulty)
+	var plan_typ: int = mtype                 # Plandwert (Wiese) merken
+	mtype = _karten_typ(mtype)                # v1.59 (D4): kartenfest
 	mtype = _mix_limit(mtype, st_bal)
 	var center: Vector2 = host.player.global_position if is_instance_valid(host.player) else host.map_generator.get_center()
 	var m = host.spawn_monster_at(host._wave_spawn_pos(center), mtype)
 	if m != null:
+		# v1.59 (D4b): HP zwischen den Karten angleichen. GREEN (3 HP) wurde auf
+		# Volt zu VOLT_TROOPER (16 HP) - gleiche Rolle, fuenffache HP, Runde 1
+		# unspielbar (Messung: tot nach 14 s, treffer60=21.3). Die Optik bleibt
+		# die der Karte, die HP folgen dem Plandwert.
+		var ratio: float = Balance.basis_hp(plan_typ) / maxf(1.0, Balance.basis_hp(mtype))
+		if absf(ratio - 1.0) > 0.02:
+			var hp_alt: int = int(m.get("current_health"))
+			var hp_max_alt: int = int(m.get("max_health"))
+			m.set("max_health", maxi(1, int(round(float(hp_max_alt) * ratio))))
+			m.set("current_health", maxi(1, int(round(float(hp_alt) * ratio))))
+			# Schaden ebenfalls auf den Plandwert (sonst ist Volt doppelt so hart)
+			var dmg_plan: int = Balance.basis_dmg(plan_typ)
+			if int(m.get("damage")) != dmg_plan:
+				m.set("damage", dmg_plan)
+			if not _hp_ausgleich_gemeldet:
+				_hp_ausgleich_gemeldet = true
+				print("[RUNDEN][HP] plan=%s(%d HP) karte=%s(%d HP) faktor=%.2f runde=%d" % [
+					Rounds.type_name(plan_typ), int(Balance.basis_hp(plan_typ)),
+					Rounds.type_name(mtype), int(Balance.basis_hp(mtype)), ratio, round_no])
 		# v1.41 (B4): nur geplante Monster zaehlen - Beschwoerungen der Bosse
 		# (spawn_boss_minions) wuerden die Runde sonst nie beenden.
 		m.set_meta("wave_planned", true)

@@ -680,15 +680,15 @@ const MAPS := [
 	  "icon": "map_meadow", "progressive": true, "pool": [], "gate": {},
 	  "speed": 1.0, "damage": 1.0 },
 	{ "id": "mars", "name": "MARS", "biome": "mars", "desc": "Roter Sand, Mars-Maennchen und Rover. Alles rutscht — Drift-Physik!",
-	  "price": 6000, "icon": "map_mars", "progressive": false, "pool": [11, 11, 15, 15, 12, 12, 16],
+	  "price": 6000, "icon": "map_mars", "progressive": false, "pool": [11, 11, 15, 15, 12, 12, 16, 16, 32],
 	  "speed": 1.05, "damage": 1.0, "drift": 0.20,
 	  "gate": { "type": "xp", "need": 2500, "prereq": "" } },
 	{ "id": "jungle", "name": "JUNGLE-PLANET", "biome": "jungle", "desc": "Dichter Dschungel, Robo-Affen werfen Bananen, Riesenblumen spucken Sporen",
-	  "price": 12000, "icon": "map_jungle", "progressive": false, "pool": [13, 13, 17, 17, 18, 14],
+	  "price": 12000, "icon": "map_jungle", "progressive": false, "pool": [13, 13, 17, 17, 18, 14, 14, 31],
 	  "speed": 1.0, "damage": 1.15, "vegetation": 2.1,
 	  "gate": { "type": "xp", "need": 3500, "prereq": "mars" } },
 	{ "id": "volt", "name": "ELEKTRO-WELT", "biome": "volt", "desc": "Sturmland aus Stahl und Strom: Teslaspulen, Kapazitaeten, Schrottroboter",
-	  "price": 20000, "icon": "map_volt", "progressive": false, "pool": [25, 25, 26, 26, 27, 29, 29],
+	  "price": 20000, "icon": "map_volt", "progressive": false, "pool": [25, 25, 26, 26, 27, 29, 29, 33],
 	  "speed": 1.08, "damage": 1.25, "vegetation": 1.05,
 	  "gate": { "type": "xp", "need": 5000, "prereq": "jungle" } }
 ]
@@ -1283,8 +1283,8 @@ func _load_profile() -> void: _prof_p()._load_profile()
 const SlotMachine = preload("res://scripts/slot_machine.gd")
 
 # B5: einzige Versionsquelle fuer Menue, Log und Export-Preset
-const APP_VERSION := "1.58"
-const APP_BUILD := 58
+const APP_VERSION := "1.59"
+const APP_BUILD := 59
 # v1.43 (S6.5): Laufzeit-Messung fuers Geraet
 var _perf_lauf_s: float = 0.0
 var _perf_tick: float = 0.0
@@ -3552,12 +3552,12 @@ func _map_type_weights() -> Dictionary:
 	# Jungle = mehr Pflanzen/Schweine, Elektro = mehr Technik-Gegner)
 	match active_map:
 		"mars":
-			return { 11: 3.0, 12: 2.0, 15: 3.0, 16: 2.0, 19: 1.0, 21: 1.0 }
+			return { 11: 3.0, 12: 2.0, 15: 3.0, 16: 2.0, 32: 1.2, 19: 1.0, 21: 1.0 }
 		"jungle":
-			return { 13: 2.0, 17: 2.5, 18: 2.5, 14: 2.0, 20: 1.0, 21: 1.0 }
+			return { 13: 2.0, 17: 2.5, 18: 2.5, 14: 2.0, 31: 1.2, 20: 1.0, 21: 1.0 }
 		"volt":
 			# Runde 49: Typ 29 = VOLT_SPOOLER (neu), 28 = BOSS_VOLT
-			return { 25: 3.0, 26: 2.5, 27: 2.0, 29: 1.8, 24: 1.0, 28: 0.6 }
+			return { 25: 3.0, 26: 2.5, 27: 2.0, 29: 1.8, 33: 1.2, 24: 1.0, 28: 0.6 }
 		_:
 			return {}
 
@@ -3981,8 +3981,14 @@ func spawn_banana(position: Vector2, dir: Vector2, dmg: int, spd: float) -> void
 
 # Splitter: 2 gruenen Minis beim Tod
 func spawn_splitter_children(position: Vector2) -> void:
-	spawn_monster_at(position + Vector2(-26, 0), 0, true)
-	spawn_monster_at(position + Vector2(26, 0), 0, true)
+	# v1.59 (Spec D2): Der Kindtyp kommt aus dem Pool der AKTIVEN Karte. Vorher
+	# stand hier fest Typ 0 (gruener Wiesen-Klopfer) - auf Mars/Dschungel/Elektro
+	# sprangen dadurch Wiesen-Monster aus den Eltern.
+	var kind: int = _pick_random_monster_type()
+	print("[BAL][SPLIT] vater=splitter kinder=[%s] kartenfest=true karte=%s" % [
+		Rounds.type_name(kind), str(active_map)])
+	spawn_monster_at(position + Vector2(-26, 0), kind, true)
+	spawn_monster_at(position + Vector2(26, 0), kind, true)
 
 func _xp_factor() -> float:
 	# Erd-Mobs ~30 Punkte im Schnitt, Mars ~70, Jungle ~85 -> gleiches Leveltempo
@@ -4501,26 +4507,40 @@ func _trigger_random_event() -> void:
 	var platz: int = maxi(0, Balance.max_aktiv(st_ev) - get_tree().get_nodes_in_group("monsters").size())
 	var ziel_ev: float = Balance.ziel_druck("endlos", st_ev, t_ev) * 2.5          # Event = kurzer Peak
 	var hpm_ev: float = Balance.hp_mult(1 + int(t_ev / 45.0), st_ev)
+	var erzwingen: String = OS.get_environment("COMIC_BAL_EVENT")
 	var ev: String = EVENTS[randi() % EVENTS.size()]
+	if erzwingen != "" and EVENTS.has(erzwingen):
+		ev = erzwingen                    # Diag: Event gezielt ausloesen
+		print("[BAL][EVENT] erzwungen=%s karte=%s" % [ev, str(active_map)])
 	print("[BAL][EVENT] art=%s stufe=%s phase=%s platz=%d druck_ziel=%.2f t=%.0f" % [ev, st_ev, phase_ev, platz, ziel_ev, t_ev])
 	match ev:
 		"swarm":
 			var n_sw: int = mini(platz, Balance.anzahl_fuer_druck(ziel_ev, hpm_ev, 4.0))
 			ui_manager.show_banner("MONSTERSTURM!", Color(1.0, 0.45, 0.35))
+			var gew_sw: Dictionary = Balance.mix_gewichte(st_ev)
+			var typen_sw: Array = []
 			for i in range(n_sw):
 				var a := randf_range(0.0, TAU)
-				spawn_monster_at(player.position + Vector2(cos(a), sin(a)) * randf_range(420.0, 620.0))
-			print("[BAL][EVENT] art=swarm gespawnt=%d (Modell statt 14)" % n_sw)
+				var rolle_sw: String = Balance.rolle_waehlen(st_ev, gew_sw, 0, maxi(1, n_sw))
+				var t_sw: int = _karten_typ(rolle_sw)
+				if not typen_sw.has(t_sw):
+					typen_sw.append(t_sw)
+				spawn_monster_at(player.position + Vector2(cos(a), sin(a)) * randf_range(380.0, 520.0), t_sw)
+			print("[BAL][EVENT] art=swarm gespawnt=%d typen=%s karte=%s (Modell statt 14)" % [
+				n_sw, str(typen_sw), str(active_map)])
 		"elite":
 			var n_el: int = mini(2, maxi(0, platz - 1))
 			ui_manager.show_banner("ELITEWELLE!", Color(0.85, 0.55, 1.0))
+			var t_anker: int = _karten_typ("anker")
+			var t_hetzer: int = _karten_typ("hetzer")
 			for i in range(n_el):
 				var a2 := randf_range(0.0, TAU)
-				spawn_monster_at(player.position + Vector2(cos(a2), sin(a2)) * randf_range(420.0, 620.0), 6)
+				spawn_monster_at(player.position + Vector2(cos(a2), sin(a2)) * randf_range(380.0, 520.0), t_anker)
 			for i in range(n_el):
 				var a3 := randf_range(0.0, TAU)
-				spawn_monster_at(player.position + Vector2(cos(a3), sin(a3)) * randf_range(420.0, 620.0), 3)
-			print("[BAL][EVENT] art=elite gespawnt=%d (Modell statt 3+3)" % (n_el * 2))
+				spawn_monster_at(player.position + Vector2(cos(a3), sin(a3)) * randf_range(380.0, 520.0), t_hetzer)
+			print("[BAL][EVENT] art=elite gespawnt=%d typen=[%s,%s] karte=%s (Modell statt 3+3)" % [
+				n_el * 2, Rounds.type_name(t_anker), Rounds.type_name(t_hetzer), str(active_map)])
 		"lootrain":
 			ui_manager.show_banner("LOOTREGEN!", Color(1.0, 0.85, 0.35))
 			for i in range(8):
@@ -4533,6 +4553,16 @@ func _trigger_random_event() -> void:
 			gold_time = 12.0
 			ui_manager.show_banner("GOLDRAUSCH! doppelte Punkte", Color(1.0, 0.85, 0.20))
 	SoundManager.play("boss")
+
+func _karten_typ(rolle: String = "") -> int:
+	# v1.59 (Spec D1/D3): Events ziehen ihre Typen aus dem Pool der aktiven
+	# Karte. Vorher standen hier feste Indizes (6 = ORANGE, 3 = PURPLE) - auf
+	# Mars/Dschungel/Elektro kamen dadurch Wiesen-Monster.
+	var sp = monster_spawner
+	if rolle != "" and sp != null and sp.has_method("_typ_fuer_rolle"):
+		return int(sp.call("_typ_fuer_rolle", rolle))
+	return _pick_random_monster_type()
+
 
 func _spawn_random_loot(pos: Vector2) -> void:
 	var keys := ["heart", "shield", "maxhealth", "freeze", "rapid",
