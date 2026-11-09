@@ -1,7 +1,0 @@
-A lauf=3 [BOT][LAUF] profil=anfaenger modus=endlos stufe=normal lauf=1 zeit=78.56 welle=2 tode=1 treffer=5 treffer60=3.8 schaden=9 kills=2 heilung=0 ende=tod erster_treffer=66.2
-A lauf=1 [BOT][LAUF] profil=anfaenger modus=endlos stufe=normal lauf=1 zeit=110.04 welle=3 tode=1 treffer=6 treffer60=3.3 schaden=15 kills=2 heilung=1 ende=tod erster_treffer=94.6
-A lauf=2 [BOT][LAUF] profil=anfaenger modus=endlos stufe=normal lauf=1 zeit=254.19 welle=6 tode=1 treffer=8 treffer60=1.9 schaden=105 kills=18 heilung=1 ende=tod erster_treffer=243.2
-A lauf=3 [BOT][LAUF] profil=anfaenger modus=endlos stufe=normal lauf=1 zeit=133.88 welle=3 tode=1 treffer=6 treffer60=2.7 schaden=26 kills=5 heilung=1 ende=tod erster_treffer=119.1
-B lauf=1 [BOT][LAUF] profil=anfaenger modus=endlos stufe=normal lauf=1 zeit=58.74 welle=2 tode=1 treffer=7 treffer60=7.1 schaden=54 kills=10 heilung=2 ende=tod erster_treffer=17.3
-B lauf=2 [BOT][LAUF] profil=anfaenger modus=endlos stufe=normal lauf=1 zeit=41.03 welle=1 tode=1 treffer=5 treffer60=7.3 schaden=51 kills=10 heilung=0 ende=tod erster_treffer=28.6
-B lauf=3 [BOT][LAUF] profil=anfaenger modus=endlos stufe=normal lauf=1 zeit=134.08 welle=3 tode=1 treffer=9 treffer60=4.0 schaden=135 kills=26 heilung=4 ende=tod erster_treffer=16.9

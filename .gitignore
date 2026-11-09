@@ -108,3 +108,6 @@ debug.keystore
 
 # ---------- GitHub Actions (iOS-Workflow nur lokal) ----------
 .github/
+
+# Messbelege (nur lokal)
+logs_*.txt
