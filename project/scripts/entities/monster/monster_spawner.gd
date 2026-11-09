@@ -51,6 +51,7 @@ var _erster_schub: bool = false
 var _dichte_t: float = 0.0          # v1.59 (B3): Takt fuer den Mindestbesatz
 var _typen_gesehen: Dictionary = {}   # v1.59 (C3): Typverteilung je Lauf
 var _typ_log_t: float = 0.0
+var boss_alle_diag: float = -1.0   # v1.60: Diagnose-Takt
 
 
 func start_spawning(first_delay: float, interval: float, gm: Node) -> void:
@@ -79,6 +80,15 @@ func start_spawning(first_delay: float, interval: float, gm: Node) -> void:
 	phase_left = Balance.phase_laenge(stufe, "anlauf")
 	_mini_naechste = float(Balance.data(stufe)["mini_ab"])
 	_boss_naechste = float(Balance.data(stufe)["boss_ab"])
+	# Diagnose: COMIC_BAL_BOSS_AB / _ALLE ziehen den Boss-Takt vor (nur Messlauf)
+	var e_bab: String = OS.get_environment("COMIC_BAL_BOSS_AB")
+	var e_bal: String = OS.get_environment("COMIC_BAL_BOSS_ALLE")
+	if e_bab != "":
+		_boss_naechste = float(e_bab)
+	if e_bal != "":
+		boss_alle_diag = float(e_bal)
+	if e_bab != "" or e_bal != "":
+		print("[BAL][BOSS] diag override boss_ab=%.0f boss_alle=%.0f" % [_boss_naechste, boss_alle_diag])
 	# Belegzeile des alten Spawners bleibt (Golden-Referenz + Rueckwaertsvergleich)
 	print("[SPAWN] start first_delay=%.1f interval=%.1f" % [first_delay, interval])
 	print("[BAL][SPAWN] modus=endlos stufe=%s start=true schonfrist_gegner=%.0f schonfrist_hetzer=%.0f first_delay=%.1f" % [
@@ -125,13 +135,19 @@ func _process(delta: float) -> void:
 		_next_phase()
 
 	# ---------- Boss-Kadenz (ersetzt den 120-s-Timer) ----------
+	# v1.60: BUG - stand hier der Mini zuerst, gewann er JEDES Mal, wenn beide
+	# faellig waren (mini_alle 150 < boss_alle 300, also immer bei t=540, 840 …).
+	# Ergebnis: der Biom-Boss ist im Endlos-Modus nie erschienen, nur Minis.
+	# Jetzt hat der grosse Boss Vorrang, der Mini rutscht nach.
 	if _boss_art == "" and not _boss_wartet():
-		if t >= _mini_naechste:
-			_mini_naechste += float(Balance.data(stufe)["mini_alle"])
-			_boss_start("mini")
-		elif t >= _boss_naechste:
-			_boss_naechste += float(Balance.data(stufe)["boss_alle"])
+		if t >= _boss_naechste:
+			_boss_naechste += (boss_alle_diag if boss_alle_diag > 0.0 else float(Balance.data(stufe)["boss_alle"]))
+			print("[BAL][BOSS] kadenz=biom faellig t=%.0f naechste=%.0f" % [t, _boss_naechste])
 			_boss_start("biom")
+		elif t >= _mini_naechste:
+			_mini_naechste += float(Balance.data(stufe)["mini_alle"])
+			print("[BAL][BOSS] kadenz=mini faellig t=%.0f naechste=%.0f" % [t, _mini_naechste])
+			_boss_start("mini")
 
 	# ---------- Laufender Boss: keine Adds (Spec K4) ----------
 	if _boss_adds_log and not _boss_lebt():
@@ -243,7 +259,10 @@ func _spawn_boss_now() -> void:
 	if knoten != null:
 		# v1.56 (K4): Boss-HP aus der Spielerleistung, nicht aus type_stats
 		var riese: bool = (_boss_art == "biom")
-		var hp_ziel: int = Balance.boss_hp(stufe, riese) if riese else Balance.mini_hp(stufe)
+		# v1.60: Bosse skalieren mit der Endlos-Haerte mit, sonst waeren sie in
+		# der haerteren Fassung relativ gesehen leichter als die Wellengegner.
+		var h_faktor: float = Balance.haerte("endlos")
+		var hp_ziel: int = int(round(float(Balance.boss_hp(stufe, riese) if riese else Balance.mini_hp(stufe)) * h_faktor))
 		knoten.set("max_health", hp_ziel)
 		knoten.set("current_health", hp_ziel)
 		knoten.set("start_hp", hp_ziel)

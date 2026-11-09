@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.60
+- Fix: im Endlos-Modus erschien **nur der Mini-Boss**, der Biom-Boss nie —
+  bei gleichzeitig fälligem Takt gewann immer der Mini (`if`/`elif`)
+- Biom-Bosse kommen jetzt früher und regelmäßiger, ihre HP skalieren mit der Härte
+- Endlos noch einmal härter (Härte 2,30 statt 1,90): 21 % mehr Soll-Druck
+- Bosse: Mini ab 150 s / alle 110 s, Biom ab 300 s / alle 210 s (NORMAL)
+
 ## v1.59
 - Endlos und Runden rund dreimal so hart (gemessen 3,2× gegen v1.58 mit demselben Bot)
 - Kein Gegnersuche mehr: Mindestbesatz `min_aktiv` je Stufe, Nachschub fällt nie

@@ -31,7 +31,7 @@ const MODI := ["endlos", "wellen", "runden"]
 # v1.59 (Spec A1): Endlos und Runden sind um 20 % haerter, Wellen bleibt die
 # Referenz. Der Faktor wirkt auf den Soll-Druck, nicht auf einzelne Tabellen -
 # damit gilt er automatisch fuer alle Stufen gleich.
-const MODUS_HAERTE := { "endlos": 1.90, "wellen": 1.00, "runden": 1.90 }
+const MODUS_HAERTE := { "endlos": 2.30, "wellen": 1.00, "runden": 1.90 }
 
 # MonsterType-Indizes (Spiegel von monster_ai.gd, Reihenfolge bindend)
 const T_GREEN := 0
@@ -59,7 +59,7 @@ const MODELL := {
 		"fenster": 3.2, "anlauf": 12.0, "peak": 15.0, "erholung": 11.0,
 		"max_aktiv": 6, "min_aktiv": 2,
 		"hetzer_pro": 8, "schon_gegner": 8.0, "schon_hetzer": 60.0,
-		"mini_ab": 300.0, "mini_alle": 180.0, "boss_ab": 660.0, "boss_alle": 420.0,
+		"mini_ab": 210.0, "mini_alle": 140.0, "boss_ab": 420.0, "boss_alle": 300.0,
 		"boss_kampf": 28.0, "erholung_nach_boss": 8.0,
 		"hp_wachstum": 0.045, "hp_deckel": 2.2,
 		"anker_alle": 90.0, "anker_hp": 0.40,
@@ -73,7 +73,7 @@ const MODELL := {
 		"fenster": 2.5, "anlauf": 10.0, "peak": 16.0, "erholung": 9.0,
 		"max_aktiv": 8, "min_aktiv": 3,
 		"hetzer_pro": 6, "schon_gegner": 6.0, "schon_hetzer": 60.0,
-		"mini_ab": 240.0, "mini_alle": 150.0, "boss_ab": 540.0, "boss_alle": 300.0,
+		"mini_ab": 150.0, "mini_alle": 110.0, "boss_ab": 300.0, "boss_alle": 210.0,
 		"boss_kampf": 24.0, "erholung_nach_boss": 7.0,
 		"hp_wachstum": 0.060, "hp_deckel": 3.2,
 		"anker_alle": 90.0, "anker_hp": 0.40,
@@ -87,7 +87,7 @@ const MODELL := {
 		"fenster": 2.0, "anlauf": 7.0, "peak": 20.0, "erholung": 7.0,
 		"max_aktiv": 12, "min_aktiv": 4,
 		"hetzer_pro": 4, "schon_gegner": 5.0, "schon_hetzer": 30.0,
-		"mini_ab": 100.0, "mini_alle": 90.0, "boss_ab": 240.0, "boss_alle": 180.0,
+		"mini_ab": 90.0, "mini_alle": 70.0, "boss_ab": 180.0, "boss_alle": 140.0,
 		"boss_kampf": 20.0, "erholung_nach_boss": 6.0,
 		"hp_wachstum": 0.075, "hp_deckel": 4.0,
 		"anker_alle": 120.0, "anker_hp": 0.30,
@@ -101,7 +101,7 @@ const MODELL := {
 		"fenster": 1.6, "anlauf": 5.0, "peak": 24.0, "erholung": 5.0,
 		"max_aktiv": 22, "min_aktiv": 5,
 		"hetzer_pro": 3, "schon_gegner": 4.0, "schon_hetzer": 20.0,
-		"mini_ab": 70.0, "mini_alle": 70.0, "boss_ab": 160.0, "boss_alle": 140.0,
+		"mini_ab": 60.0, "mini_alle": 55.0, "boss_ab": 130.0, "boss_alle": 110.0,
 		"boss_kampf": 16.0, "erholung_nach_boss": 6.0,
 		"hp_wachstum": 0.090, "hp_deckel": 4.6,
 		"anker_alle": 150.0, "anker_hp": 0.30,

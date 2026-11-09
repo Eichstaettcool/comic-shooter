@@ -4,7 +4,7 @@ Top-down-Comic-Shooter für Desktop (Windows) und Android. Vier Welten, drei
 Spielmodi, Bosse, LAN-Koop und ein Shop mit Kisten und Glücksautomaten.
 Godot 4.7, GDScript, Mobile-first mit Touch-Steuerung und virtuellen Sticks.
 
-**Aktuelle Version: 1.59**
+**Aktuelle Version: 1.60**
 
 ![Startseite](screenshots/01-startseite.png)
 

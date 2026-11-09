@@ -1283,8 +1283,8 @@ func _load_profile() -> void: _prof_p()._load_profile()
 const SlotMachine = preload("res://scripts/slot_machine.gd")
 
 # B5: einzige Versionsquelle fuer Menue, Log und Export-Preset
-const APP_VERSION := "1.59"
-const APP_BUILD := 59
+const APP_VERSION := "1.60"
+const APP_BUILD := 60
 # v1.43 (S6.5): Laufzeit-Messung fuers Geraet
 var _perf_lauf_s: float = 0.0
 var _perf_tick: float = 0.0
