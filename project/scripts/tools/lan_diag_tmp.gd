@@ -9875,6 +9875,6 @@ func _langate(als_host: bool) -> void:
 	print("[LANGATE][FRAME] rolle=%s frames=%d p50=%.1fms p95=%.1fms max=%.1fms" % [
 		"host" if als_host else "client", frames.size(), p50, p95,
 		float(frames[frames.size() - 1]) if frames.size() > 0 else 0.0])
-	print("[LANGATE][ERGEBNIS] rolle=%s partner=%s monster_max=%d monster_schnitt=%.2f modus=%d karte=%s laufend=%s" % [
-		"host" if als_host else "client", str(NetManager.has_partner()), max_monster, schnitt,
+	print("[LANGATE][ERGEBNIS] rolle=%s partner_gesehen=%s partner_jetzt=%s monster_max=%d monster_schnitt=%.2f modus=%d karte=%s laufend=%s" % [
+		"host" if als_host else "client", str(partner_seen > 0), str(NetManager.has_partner()), max_monster, schnitt,
 		int(gm.get("game_mode")), str(gm.get("active_map")), str(gm.get("is_playing"))])

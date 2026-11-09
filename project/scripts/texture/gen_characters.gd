@@ -311,32 +311,74 @@ static func _head_metrics(img: Image) -> Dictionary:
 # Laeufe ab 2 px zaehlen - ein einzelner Glanzpunkt oder ein weisses
 # Helm-Detail ist kein Auge.
 static func eye_pixels(img: Image, head: Dictionary) -> Array:
+	# v1.61: PUPILLEN statt weisser Augaepfel. Die alte Regel machte bei
+	# GRINSER (weisse Joker-Maske) jede Gesichtszeile zum "Auge": das Augenband
+	# reichte von 12..24, der Hut konnte nirgends sitzen (300 Gate-Fehler).
+	# Jetzt: dunkle Pupille (2-5 px breit) mit hellem Umfeld (Augapfel oder
+	# weisse Maske) und ein spiegelbildliches Paar um die Kopfmitte.
 	var top: int = int(head.get("top", 13.0))
+	var cx: float = float(head.get("cx", 32.0))
 	var l: int = int(head.get("links", 20)) + 1
 	var r: int = int(head.get("rechts", 44))
+	var w: int = img.get_width()
 	var h: int = img.get_height()
-	var out: Array = []
-	for y in range(top + 1, mini(h, top + 15)):
+	var kand: Array = []
+	for y in range(top + 1, mini(h, top + 18)):
 		var x: int = l
 		while x < r:
-			var c: Color = img.get_pixel(x, y)
-			var weiss: bool = c.a > 0.6 and c.r > 0.86 and c.g > 0.86 and c.b > 0.86
-			if not weiss:
+			if not _dunkel(img, x, y):
 				x += 1
 				continue
-			var start: int = x
-			var run: int = 0
-			while x < r:
-				var c2: Color = img.get_pixel(x, y)
-				if c2.a > 0.6 and c2.r > 0.86 and c2.g > 0.86 and c2.b > 0.86:
-					run += 1
-					x += 1
-				else:
-					break
-			if run >= 2:
-				for k in range(run):
-					out.append(Vector2i(start + k, y))
+			var x0: int = x
+			while x < r and _dunkel(img, x, y):
+				x += 1
+			var breite: int = x - x0
+			if breite < 2 or breite > 5:
+				continue
+			# v1.61: helles Umfeld LINKS und RECHTS in derselben Zeile. Damit
+			# fallen Konturlinien der Kopfsilhouette heraus (dort ist der
+			# Nachbar ebenfalls dunkel) - sonst wurde bei GRINSER die oberste
+			# Maskenzeile als Auge gelesen.
+			var hell_l: bool = x0 - 1 >= 0 and _hell(img, x0 - 1, y)
+			var hell_r: bool = x < w and _hell(img, x, y)
+			if hell_l and hell_r:
+				kand.append({"y": y, "x0": x0, "x1": x - 1, "m": (float(x0) + float(x - 1)) * 0.5})
+	var paar: Array = []
+	for i in range(kand.size()):
+		var a: Dictionary = kand[i]
+		if float(a["m"]) >= cx:
+			continue
+		for j in range(kand.size()):
+			var b: Dictionary = kand[j]
+			if float(b["m"]) <= cx:
+				continue
+			if absi(int(a["y"]) - int(b["y"])) > 1:
+				continue
+			if absf((cx - float(a["m"])) - (float(b["m"]) - cx)) > 1.5:
+				continue
+			if paar.is_empty() or maxi(int(a["y"]), int(b["y"])) < int((paar[0] as Dictionary)["y"]):
+				paar = [a, b]
+	if paar.is_empty():
+		return []
+	var out: Array = []
+	for d in paar:
+		var y2: int = int((d as Dictionary)["y"])
+		for xx in range(int((d as Dictionary)["x0"]), int((d as Dictionary)["x1"]) + 1):
+			out.append(Vector2i(xx, y2))
 	return out
+
+
+static func _dunkel(img: Image, x: int, y: int) -> bool:
+	var c: Color = img.get_pixel(x, y)
+	if c.a <= 0.6:
+		return false
+	return maxf(maxf(c.r, c.g), c.b) < 0.35
+
+
+static func _hell(img: Image, x: int, y: int) -> bool:
+	var c: Color = img.get_pixel(x, y)
+	return c.a > 0.6 and c.r > 0.82 and c.g > 0.82 and c.b > 0.78
+
 
 
 static func _draw_hat_on(img, hat: int, anchor_y: float) -> void:
@@ -447,6 +489,35 @@ static func _sample_bilinear(img: Image, u: float, v: float) -> Color:
 	return top.lerp(bot, fy)
 
 
+static func _hat_place(hat: int, head: Dictionary, scale_mul: float, rig: int, sy0: int, sy1: int) -> Dictionary:
+	# v1.61: EINE Platzierungsformel fuer schnelle und langsame Fassung.
+	# Zielunterkante = Kopfoberkante + Sitz (HAT_SEAT), hart begrenzt auf
+	# 2 px ueber der gemessenen Augenoberkante. Damit sitzt der Hut auf dem
+	# Kopf (Ueberlappung mit dem Schaedel) und die Augen bleiben frei.
+	# Die alte Regel "Hutoberkante nicht ueber der Silhouette" schob den Hut
+	# wieder nach unten ins Gesicht - sie ist ersatzlos entfallen.
+	var seat: Array = HAT_SEAT.get(hat, [4.0, 1.0])
+	var s: float = clampf(float(head.get("w", NOM_HEAD_W)) / NOM_HEAD_W, 0.60, 1.30) * float(seat[1]) * scale_mul
+	var dx: float = float(head.get("cx", 32.0)) - NOM_CX
+	var top_ref: float = float(head.get("top", 13.0))
+	var eye_top: float = float(head.get("eye_top", top_ref + 8.0))
+	var hh: float = float(sy1 - sy0 + 1)
+	if hat in FLOAT_HATS:
+		var dy_f: float = -2.0
+		if float(sy0) + dy_f < 1.0:
+			dy_f = 1.0 - float(sy0)
+		return {"s": 1.0, "dx": dx, "dy": dy_f, "ziel": dy_f}
+	var ziel: float = minf(top_ref + float(seat[0]), eye_top - 2.0)
+	if ziel <= 0.0:
+		ziel = 1.0
+	if ziel - hh * s < 1.0:
+		s = clampf((ziel - 1.0) / hh, 0.40, s)
+		print("[HAT][SCHRUMPF] hut=%d rig=%d ziel=%.1f hoehe=%.0f skala=%.2f grund=bildrand" % [
+			hat, rig, ziel, hh, s])
+	var dy: float = ziel - ((float(sy1) - NOM_CONTACT) * s + NOM_CONTACT)
+	return {"s": s, "dx": dx, "dy": dy, "ziel": ziel}
+
+
 static func _hat_layer_for(hat: int, head: Dictionary, scale_mul: float = 1.0, rig: int = -1) -> Image:
 	return _hat_layer_fast(hat, head, scale_mul, rig)
 
@@ -461,22 +532,9 @@ static func _hat_layer_fast(hat: int, head: Dictionary, scale_mul: float = 1.0, 
 	if hat <= 0:
 		return layer
 	_draw_hat(layer, hat)
-	if hat in FIXED_HATS:
-		# absolute Position, keine Kopf-Skalierung
+	if hat in FIXED_HATS or hat in HAT_BODY_ITEMS:
+		# Koerperteile: absolute Position, keine Kopf-Skalierung
 		return layer
-	if hat in HAT_BODY_ITEMS:
-		return layer
-	var seat: Array = HAT_SEAT.get(hat, [4.0, 1.0])
-	var s: float = clampf(float(head.get("w", NOM_HEAD_W)) / NOM_HEAD_W, 0.60, 1.30) * float(seat[1]) * scale_mul
-	var dx: float = float(head.get("cx", 32.0)) - NOM_CX
-	var adj: float = float(RIG_HAT_ADJ.get(rig, 0.0))
-	# v1.55: Sitz an der sichtbaren Oberkante (sil_top), nicht an der Kopfform
-	var top_ref: float = float(head.get("sil_top", head.get("top", 13.0)))
-	var dy: float = (top_ref + float(seat[0]) + adj) - NOM_CONTACT
-	# v1.46 (F2): Augenband dieses Skins (gemessen in _head_metrics).
-	var eye_top: float = float(head.get("eye_top", float(head.get("top", 13.0)) + 8.0))
-	var top_ref2: float = float(head.get("sil_top", head.get("top", 13.0)))
-	# Grenzen der gezeichneten Hutpixel (Rohdaten, kein get_pixel je Bildpunkt)
 	var src: PackedByteArray = layer.get_data()
 	var sy0: int = 64
 	var sy1: int = -1
@@ -491,59 +549,14 @@ static func _hat_layer_fast(hat: int, head: Dictionary, scale_mul: float = 1.0, 
 				break
 	if sy1 < 0:
 		return layer
-	if hat in FLOAT_HATS:
-		# Schweber: eigene Groesse, fester Sitz 2 px ueber dem Kopf
-		s = 1.0
-		dy = -2.0
+	var p: Dictionary = _hat_place(hat, head, scale_mul, rig, sy0, sy1)
+	var s: float = float(p["s"])
+	var dx: float = float(p["dx"])
+	var dy: float = float(p["dy"])
 	var y_top: float = (float(sy0) - NOM_CONTACT) * s + NOM_CONTACT + dy
 	var y_bot: float = (float(sy1) - NOM_CONTACT) * s + NOM_CONTACT + dy
-	# v1.46 (F2): Augen frei halten. Der Hut wird auf die Augenoberkante
-	# gesetzt; passt er nicht in die Hoehe darueber, wird er verkleinert.
-	# Schwebende Huete liegen bereits darueber und bleiben unberuehrt.
-	if y_bot > eye_top - 1.0 and hat not in FLOAT_HATS:
-		var hh: float = float(sy1 - sy0 + 1)
-		# Platz ist die ganze Hoehe ueber dem Augenband - Huete duerfen ueber
-		# den Kopf hinausragen, nur die Augen bleiben tabu.
-		# v1.55: Groesse auch an die HOEHE des Kopfes anpassen (Konzept-Skins
-		# haben 14 px hohe Koepfe - eine Kappe in Standardgroesse verschluckt sie)
-		var avail: float = maxf(6.0, eye_top - top_ref2 + 4.0)
-		if hh * s > avail:
-			s = clampf(avail / hh, 0.50, s)
-			print("[HAT][SCHRUMPF] hut=%d rig=%d kopf_w=%.0f skala=%.2f grund=augenband" % [
-				hat, rig, float(head.get("w", 25.0)), s])
-		dy = (eye_top - 0.5) - ((float(sy1) - NOM_CONTACT) * s + NOM_CONTACT)
-		y_top = (float(sy0) - NOM_CONTACT) * s + NOM_CONTACT + dy
-		y_bot = (float(sy1) - NOM_CONTACT) * s + NOM_CONTACT + dy
-	# v1.55: Ein getragener Hut darf NICHT ueber der Silhouette schweben.
-	# (Die Augenregel schob ihn bei hohen Augen ueber den Kopf hinaus.)
-	var min_top: float = 1.0
-	if hat not in FLOAT_HATS:
-		min_top = maxf(1.0, top_ref2)
-	if hat not in FLOAT_HATS and y_top < min_top:
-		var lift: float = min_top - y_top
-		dy += lift
-		y_top += lift
-		y_bot += lift
-	# v1.54: Hut ragte oben aus dem Bild (y<0) und wurde abgeschnitten.
-	if y_top < 1.0:
-		var shift: float = 1.0 - y_top
-		dy += shift
-		y_top = 1.0
-		y_bot += shift
-		if hat not in FLOAT_HATS and y_bot > eye_top - 0.5:
-			var hh2: float = float(sy1 - sy0 + 1)
-			var avail2: float = maxf(6.0, eye_top - 1.5)
-			if hh2 * s > avail2:
-				s = clampf(avail2 / hh2, 0.45, s)
-			dy = (eye_top - 0.5) - ((float(sy1) - NOM_CONTACT) * s + NOM_CONTACT)
-			y_top = (float(sy0) - NOM_CONTACT) * s + NOM_CONTACT + dy
-			y_bot = (float(sy1) - NOM_CONTACT) * s + NOM_CONTACT + dy
-			if y_top < 1.0:
-				dy += 1.0 - y_top
-		print("[HAT][DECKEL] hut=%d rig=%d oben=%.1f skala=%.2f" % [hat, rig, y_top, s])
-	if y_bot > 63.0:
-		dy -= (y_bot - 63.0)
-		y_bot = 63.0
+	print("[HAT][PLATZ] hut=%d rig=%d oben=%.1f unten=%.1f kopf=%.0f augen=%.0f skala=%.2f" % [
+		hat, rig, y_top, y_bot, float(head.get("top", 13.0)), float(head.get("eye_top", 0.0)), s])
 	if absf(s - 1.0) < 0.01 and absf(dx) < 0.4 and absf(dy) < 0.4:
 		return layer
 	var out := Image.create(64, 64, false, Image.FORMAT_RGBA8)
@@ -574,12 +587,11 @@ static func _hat_layer_fast(hat: int, head: Dictionary, scale_mul: float = 1.0, 
 			var fx: float = u - float(x0)
 			var o: int = (y * 64 + x) * 4
 			for ch in range(4):
-				var top: float = lerpf(float(src[i00 + ch]), float(src[i10 + ch]), fx)
-				var bot: float = lerpf(float(src[i01 + ch]), float(src[i11 + ch]), fx)
-				dst[o + ch] = int(clampf(lerpf(top, bot, fy), 0.0, 255.0))
+				var oben: float = lerpf(float(src[i00 + ch]), float(src[i10 + ch]), fx)
+				var unten: float = lerpf(float(src[i01 + ch]), float(src[i11 + ch]), fx)
+				dst[o + ch] = int(clampf(lerpf(oben, unten, fy), 0.0, 255.0))
 	out.set_data(64, 64, false, Image.FORMAT_RGBA8, dst)
-	# v1.46 (F2): Augen bleiben frei - kein Hutpixel ueber dem Augenband.
-	# (Nach dem Resampling, sonst wuerde es ueberschrieben.)
+	# v1.46 (F2): Augen bleiben frei - kein Hutpixel ueber einem Augenpixel.
 	var frei: PackedByteArray = out.get_data()
 	var geloescht: int = 0
 	for ep in (head.get("eye_px", []) as Array):
@@ -599,34 +611,17 @@ static func _hat_layer_fast(hat: int, head: Dictionary, scale_mul: float = 1.0, 
 	return out
 
 
+
 static func _hat_layer_for_slow(hat: int, head: Dictionary, scale_mul: float = 1.0, rig: int = -1) -> Image:
-	# Hut in eine eigene 64x64-Ebene zeichnen und auf die Kopfform abbilden:
-	#   s  = Kopfbreite / 25 (Standardkopf), geklemmt, mal Hut-Faktor
-	#   dx = Kopfmitte - 32
-	#   dy = (Kopfoberkante + Sitz) - NOM_CONTACT
-	# Koerperteile (Abzeichen, Rucksack, ...) bleiben unveraendert.
+	# v1.61: gleiche Platzierung wie _hat_layer_fast (_hat_place), nur mit
+	# get_pixel/set_pixel je Bildpunkt - Referenzfassung fuer hatcmp144.
 	var layer := Image.create(64, 64, false, Image.FORMAT_RGBA8)
 	layer.fill(Color(0, 0, 0, 0))
 	if hat <= 0:
 		return layer
 	_draw_hat(layer, hat)
-	if hat in FIXED_HATS:
-		# absolute Position, keine Kopf-Skalierung
+	if hat in FIXED_HATS or hat in HAT_BODY_ITEMS:
 		return layer
-	if hat in HAT_BODY_ITEMS:
-		return layer
-	var seat: Array = HAT_SEAT.get(hat, [4.0, 1.0])
-	var s: float = clampf(float(head.get("w", NOM_HEAD_W)) / NOM_HEAD_W, 0.60, 1.30) * float(seat[1]) * scale_mul
-	var dx: float = float(head.get("cx", 32.0)) - NOM_CX
-	var adj: float = float(RIG_HAT_ADJ.get(rig, 0.0))
-	# v1.55: Sitz an der sichtbaren Oberkante (sil_top), nicht an der Kopfform
-	var top_ref: float = float(head.get("sil_top", head.get("top", 13.0)))
-	var dy: float = (top_ref + float(seat[0]) + adj) - NOM_CONTACT
-	# v1.46 (F2): Augenband dieses Skins (gemessen in _head_metrics).
-	var eye_top: float = float(head.get("eye_top", float(head.get("top", 13.0)) + 8.0))
-	var top_ref2: float = float(head.get("sil_top", head.get("top", 13.0)))
-	# Quellbereich des gezeichneten Hutes bestimmen, damit der Hut nicht aus
-	# dem Bild laeuft (Halo auf hohen Koepfen -> sonst unsichtbar).
 	var sy0: int = 64
 	var sy1: int = -1
 	for y in range(64):
@@ -638,59 +633,10 @@ static func _hat_layer_for_slow(hat: int, head: Dictionary, scale_mul: float = 1
 					sy1 = y
 	if sy1 < 0:
 		return layer
-	if hat in FLOAT_HATS:
-		# Schweber: eigene Groesse, fester Sitz 2 px ueber dem Kopf
-		s = 1.0
-		dy = -2.0
-	var y_top: float = (float(sy0) - NOM_CONTACT) * s + NOM_CONTACT + dy
-	var y_bot: float = (float(sy1) - NOM_CONTACT) * s + NOM_CONTACT + dy
-	# v1.46 (F2): Augen frei halten. Der Hut wird auf die Augenoberkante
-	# gesetzt; passt er nicht in die Hoehe darueber, wird er verkleinert.
-	# Schwebende Huete liegen bereits darueber und bleiben unberuehrt.
-	if y_bot > eye_top - 1.0 and hat not in FLOAT_HATS:
-		var hh: float = float(sy1 - sy0 + 1)
-		# Platz ist die ganze Hoehe ueber dem Augenband - Huete duerfen ueber
-		# den Kopf hinausragen, nur die Augen bleiben tabu.
-		# v1.55: Groesse auch an die HOEHE des Kopfes anpassen (Konzept-Skins
-		# haben 14 px hohe Koepfe - eine Kappe in Standardgroesse verschluckt sie)
-		var avail: float = maxf(6.0, eye_top - top_ref2 + 4.0)
-		if hh * s > avail:
-			s = clampf(avail / hh, 0.50, s)
-			print("[HAT][SCHRUMPF] hut=%d rig=%d kopf_w=%.0f skala=%.2f grund=augenband" % [
-				hat, rig, float(head.get("w", 25.0)), s])
-		dy = (eye_top - 0.5) - ((float(sy1) - NOM_CONTACT) * s + NOM_CONTACT)
-		y_top = (float(sy0) - NOM_CONTACT) * s + NOM_CONTACT + dy
-		y_bot = (float(sy1) - NOM_CONTACT) * s + NOM_CONTACT + dy
-	# v1.55: Ein getragener Hut darf NICHT ueber der Silhouette schweben.
-	# (Die Augenregel schob ihn bei hohen Augen ueber den Kopf hinaus.)
-	var min_top: float = 1.0
-	if hat not in FLOAT_HATS:
-		min_top = maxf(1.0, top_ref2)
-	if hat not in FLOAT_HATS and y_top < min_top:
-		var lift: float = min_top - y_top
-		dy += lift
-		y_top += lift
-		y_bot += lift
-	# v1.54: Hut ragte oben aus dem Bild (y<0) und wurde abgeschnitten.
-	if y_top < 1.0:
-		var shift: float = 1.0 - y_top
-		dy += shift
-		y_top = 1.0
-		y_bot += shift
-		if hat not in FLOAT_HATS and y_bot > eye_top - 0.5:
-			var hh2: float = float(sy1 - sy0 + 1)
-			var avail2: float = maxf(6.0, eye_top - 1.5)
-			if hh2 * s > avail2:
-				s = clampf(avail2 / hh2, 0.45, s)
-			dy = (eye_top - 0.5) - ((float(sy1) - NOM_CONTACT) * s + NOM_CONTACT)
-			y_top = (float(sy0) - NOM_CONTACT) * s + NOM_CONTACT + dy
-			y_bot = (float(sy1) - NOM_CONTACT) * s + NOM_CONTACT + dy
-			if y_top < 1.0:
-				dy += 1.0 - y_top
-		print("[HAT][DECKEL] hut=%d rig=%d oben=%.1f skala=%.2f" % [hat, rig, y_top, s])
-	if y_bot > 63.0:
-		dy -= (y_bot - 63.0)
-		y_bot = 63.0
+	var p: Dictionary = _hat_place(hat, head, scale_mul, rig, sy0, sy1)
+	var s: float = float(p["s"])
+	var dx: float = float(p["dx"])
+	var dy: float = float(p["dy"])
 	if absf(s - 1.0) < 0.01 and absf(dx) < 0.4 and absf(dy) < 0.4:
 		return layer
 	var out := Image.create(64, 64, false, Image.FORMAT_RGBA8)
@@ -705,7 +651,13 @@ static func _hat_layer_for_slow(hat: int, head: Dictionary, scale_mul: float = 1
 			if c.a <= 0.004:
 				continue
 			out.set_pixel(x, y, c)
+	for ep in (head.get("eye_px", []) as Array):
+		var ex: int = int((ep as Vector2i).x)
+		var ey: int = int((ep as Vector2i).y)
+		if ex >= 0 and ex <= 63 and ey >= 0 and ey <= 63:
+			out.set_pixel(ex, ey, Color(0, 0, 0, 0))
 	return out
+
 
 
 static func _eye_pair(img: Image, cxa: float, cxb: float, cy: float, style: String, iris: Color = Color(0.10, 0.10, 0.16)) -> void:
