@@ -6,13 +6,13 @@ extends RefCounted
 var host: Node = null
 
 const CHESTS := [
-	{ "id": "wood", "name": "HOLZKISTE", "price": 12000, "icon": "chest_wood", "fallback": 20, "items": 1,
+	{ "id": "wood", "name": "HOLZKISTE", "price": 60, "icon": "chest_wood", "fallback": 20, "items": 1,
 	  "mix": { "common": 78, "rare": 20, "epic": 2 },
 	  "pool": [ ["gold", 62], ["gems", 38] ] },
-	{ "id": "silver", "name": "SILBERKISTE", "price": 30000, "icon": "chest_silver", "fallback": 60, "items": 1,
+	{ "id": "silver", "name": "SILBERKISTE", "price": 150, "icon": "chest_silver", "fallback": 60, "items": 1,
 	  "mix": { "common": 40, "rare": 48, "epic": 12 },
 	  "pool": [ ["gold", 70], ["gems", 30] ] },
-	{ "id": "gold", "name": "GOLDKISTE", "price": 64000, "icon": "chest_gold", "fallback": 150, "items": 2,
+	{ "id": "gold", "name": "GOLDKISTE", "price": 320, "icon": "chest_gold", "fallback": 150, "items": 2,
 	  "mix": { "common": 14, "rare": 46, "epic": 40 },
 	  "pool": [ ["gold", 78], ["gems", 22] ] },
 ]

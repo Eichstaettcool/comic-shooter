@@ -19,14 +19,21 @@ Bilder: `screenshots/162-A-kontaktblatt.png` (angesehen), `screenshots/162-A-sam
 
 ### E — Wirtschaftsprüfung (Zahlen an einer Stelle: `scripts/core/economy.gd`)
 
+Kisten bleiben **Diamanten-Ware** (12 / 18 / 28 — unverändert), Gold ist die
+Progression-Währung, Kurs unverändert 1 ◆ = 1 000 Gold.
+
 ```
-[ECO][CHECK] kiste_holz=12000 runden=3.6 gold_pro_runde=3321 ok=true
-[ECO][CHECK] level_wert=16000 kisten=1.33 ok=true
-[ECO][CHECK] kurs=200 gold_pro_gem=200 kiste_in_gems=60 konsistent=true loottable_gleich=true
+[ECO][CHECK] kiste_holz=12_gems=12000_gold gold_pro_runde=3321 gems_pro_runde=3.32 runden=3.6 ok=true
+[ECO][CHECK] kiste_silber=18_gems runden=5.4 kiste_premium=28_gems runden=8.4
+[ECO][CHECK] level_wert=18000 gold=6000 gems=12 kisten=1.50 ok=true
+[ECO][CHECK] kurs=1000 gold_pro_gem=1000 kiste_in_gems=12 konsistent=true loottable_gleich=true
 [ECO][CHECK] karte_mars=25000 runden=7.5 karte_volt=75000 runden=22.6 ok=true
 ```
-(`logs_v162_E_econ3.log`; Kistenpreise in Gold 12 000 / 30 000 / 64 000, Kurs 1 ◆ = 200 Gold,
-GEM_PACKAGES 1 000 → 5 ◆ / 10 000 → 50 ◆.)
+(`logs_v162_E_econ4.log`) Kistenkauf über den echten Shop-Pfad:
+`[SHOP][KAUF] tier=silver abgebucht=18 gems_vorher=100 nachher=82 ok=true` ·
+`[CHEST][KAUF] tier=standard preis=12 gems_vorher=100 gems_nachher=88 waehrung=diamanten` ·
+zu wenig: `[CHEST] FEHLER: zu wenig Diamanten (5 von 12)`, nichts abgebucht · Umtausch:
+`[CHEST][TEST] umtausch_1000_gold ok=true gems=1 gold_nachher=4000` (`logs_v162_E_chest3.log`)
 
 ### B — Account-Gold gestaffelt
 
@@ -35,7 +42,7 @@ GEM_PACKAGES 1 000 → 5 ◆ / 10 000 → 50 ◆.)
 | B1 ≥ Faktor 60 | 3,5 Runden = 12 532 Gold gegen 147 heute = **85×** (`[GOLD][ZIEL] gold35=12532 ok35=true`) |
 | B2 Formel + Faktor | `[GOLD][FORMEL] faktor=10.50 diff=normal mult=1.00` (Abweichung zu 7.0 in der Spec begründet) |
 | B3 Schwierigkeit zahlt mehr | `[GOLD][PROBE] stufe=leicht gold=11856 · normal 14814 · schwer 20730 · hardcore 28125` + je ein Lauf: `[GOLD][RUN] stufe=leicht mult=0.80 gold=+27430` … `hardcore mult=1.90` |
-| B4 4 Runden = 1 Holzkiste | `[GOLD][ZIEL] median_score_pro_runde=341.0 gold_pro_runde=3581 gold4=14322 ziel=12000..30000 ok4=true` |
+| B4 4 Runden = 1 Holzkiste | Median über 12 Läufe: 316 Score/Runde → 4 Runden = 13 272 Gold = **13,3 ◆ ≥ 12 ◆** · `[GOLD][ZIEL] … gold4=14322 gems4=14.3 kiste_holz=12 ok4=true`; guter 8-Runden-Lauf `gems4=24.3 ok4=true` |
 | B5 Anzeige im Ergebnis | `[GOLD][ANZEIGE] text="+29 530 GOLD · +1 LEVEL" sichtbar=true` · `screenshots/162-B-ergebnis.png` (angesehen) |
 | B6 In-Run-Münzen unverändert | `[WAVE][ECO] runde=1 kills=8 muenzen=+8 bonus=+22 gesamt=30` — `core/rounds.gd`/`core/balance.gd` nicht angefasst |
 
@@ -43,10 +50,10 @@ GEM_PACKAGES 1 000 → 5 ◆ / 10 000 → 50 ◆.)
 
 | Punkt | Beleg |
 |---|---|
-| C1 Profil v5 + Migration | `[PROFILE][MIGR] von=v4 nach=v5 p_level=1 p_xp=0 rueckwirkend=0 gems_umgerechnet=60 gems=300 ok=true` |
+| C1 Profil v5 + Migration | `[PROFILE][MIGR] von=v4 nach=v5 p_level=1 p_xp=0 rueckwirkend=0 gems_unveraendert=60 ok=true` |
 | C2 XP pro Run | `[XP][RUN] score=1479 p_xp=1479 level=1 naechste=6000` |
 | C3 Kurve | `[XP][KURVE] level=1 need=6000 … level=10 need=33000` |
-| C4 Level-Up zahlt Gold+Diamanten | `[XP][LEVELUP] level=2 gold=+8000 gems=+40 wert=16000 kisten=1.33` |
+| C4 Level-Up zahlt Gold+Diamanten | `[XP][LEVELUP] level=2 gold=+6000 gems=+12 wert=18000 kisten=1.50` (12 ◆ = 1 Holzkiste + 6 000 Gold = halbe Kiste) |
 | C5 mehrere Level je Run | zwei `[XP][LEVELUP]`-Zeilen, `[XP][ERGEBNIS] … level_nachher=3 levelups=2 ok=true` |
 | C6 überlebt Neustart | zweiter Prozess: `[PROFILE][CHECK] nach_neustart p_level=3 p_xp=1234 … neustart_ok=true` |
 | C7 Anzeige | `[UI][LEVEL] text="LEVEL 4 · 979 / 15 000" sichtbar=true` · `screenshots/162-C-level.png` (angesehen) |
@@ -71,7 +78,7 @@ GEM_PACKAGES 1 000 → 5 ◆ / 10 000 → 50 ◆.)
 | F3 Gate | 8 Gates BESTANDEN · **G5 offen** (schon vor v1.62 rot, X-B90, kein v1.62-Zusammenhang) · G8 nach Export BESTANDEN |
 | F4 APK | `--export-debug`, `CN=Godot`, SHA-256 `4ee47a2bf6694488…` == v1.61, `versionName=1.62/62`, `adb install -r` → Success, App gestartet (`screenshots/162-geraet-start.png`) |
 | F5 EXE | `balmodel` auf der EXE: `version=1.62 … fehler=0` (`logs_v162_F_exe_smoke.log`) |
-| F6 Auslieferung | `Downloads/ComicShooter-v162.apk` 31 822 204 B `7b656ef1da5cdafe…` · `ComicShooter-v162.exe` 112 418 176 B `06bb5ff08b918d1b…` |
+| F6 Auslieferung | `Downloads/ComicShooter-v162.apk` 31 826 300 B `c97c2565d2ff600d…` · `ComicShooter-v162.exe` 112 419 200 B `ecb2de6f529c5f8c…` |
 
 ### Nutzerdaten
 

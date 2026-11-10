@@ -3191,20 +3191,20 @@ func _on_chest_open(chest_id: String) -> void:
 	ftw.tween_property(fl, "color:a", 0.75, 0.06)
 	ftw.tween_property(fl, "color:a", 0.0, 0.22)
 	ftw.tween_callback(fl.queue_free)
-	var gold_vor: int = int(game_manager.gold)
+	var gems_vor: int = int(game_manager.gems)
 	var res: Dictionary = game_manager.call("buy_chest", chest_id)
-	print("[SHOP][KAUF] tier=%s abgebucht=%d gold_vorher=%d nachher=%d waehrung=gold ok=%s" % [
-		chest_id, gold_vor - int(game_manager.gold), gold_vor, int(game_manager.gold),
+	print("[SHOP][KAUF] tier=%s abgebucht=%d gems_vorher=%d nachher=%d ok=%s" % [
+		chest_id, gems_vor - int(game_manager.gems), gems_vor, int(game_manager.gems),
 		str(bool(res.get("ok", false)))])
 	refresh_chest_page()
 	if not bool(res.get("ok", false)):
 		if chest_msg != null:
-			chest_msg.text = "Nicht genug Gold für die Kiste"
+			chest_msg.text = "Nicht genug Diamanten für die Kiste"
 		# v1.57b: Der kleine Hinweis am Seitenende wird auf dem Handy uebersehen -
 		# deshalb zusaetzlich ein deutliches Banner + Log mit den Zahlen.
-		show_banner("NICHT GENUG GOLD", Color(1.0, 0.45, 0.35))
-		print("[TOUCH][KAUF] tier=%s ok=false grund=zu_wenig_gold haben=%d braucht=%d" % [
-			chest_id, int(game_manager.gold), int(LootTable.chest_cost(chest_id))])
+		show_banner("NICHT GENUG DIAMANTEN", Color(1.0, 0.45, 0.35))
+		print("[TOUCH][KAUF] tier=%s ok=false grund=zu_wenig_diamanten haben=%d braucht=%d" % [
+			chest_id, int(game_manager.gems), int(LootTable.chest_cost(chest_id))])
 		return
 	# v1.52: Standard ist die neue Inszenierung (chest_open_ui); das alte
 	# Laufband bleibt per COMIC_CHEST_STYLE=0 erreichbar (Golden-Referenz).

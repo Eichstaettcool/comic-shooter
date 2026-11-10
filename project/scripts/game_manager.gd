@@ -713,13 +713,13 @@ const CHEST_RARITY_BONUS := {
 }
 
 const CHESTS := [
-	{ "id": "wood", "name": "HOLZKISTE", "price": 12000, "icon": "chest_wood", "fallback": 20, "items": 1,
+	{ "id": "wood", "name": "HOLZKISTE", "price": 60, "icon": "chest_wood", "fallback": 20, "items": 1,
 	  "mix": { "common": 78, "rare": 20, "epic": 2 },
 	  "pool": [ ["gold", 62], ["gems", 38] ] },
-	{ "id": "silver", "name": "SILBERKISTE", "price": 30000, "icon": "chest_silver", "fallback": 60, "items": 1,
+	{ "id": "silver", "name": "SILBERKISTE", "price": 150, "icon": "chest_silver", "fallback": 60, "items": 1,
 	  "mix": { "common": 40, "rare": 48, "epic": 12 },
 	  "pool": [ ["gold", 70], ["gems", 30] ] },
-	{ "id": "gold", "name": "GOLDKISTE", "price": 64000, "icon": "chest_gold", "fallback": 150, "items": 2,
+	{ "id": "gold", "name": "GOLDKISTE", "price": 320, "icon": "chest_gold", "fallback": 150, "items": 2,
 	  "mix": { "common": 14, "rare": 46, "epic": 40 },
 	  "pool": [ ["gold", 78], ["gems", 22] ] },
 ]
@@ -4846,10 +4846,10 @@ func _save_high_score():
 # ============================================================
 
 const GEM_PACKAGES := [
-	# v1.62 (E): Kurs 1 Diamant = 200 Gold (vorher 1 000). Alte Diamanten-
-	# bestaende wurden in der Migration x5 gerechnet - gleicher Wert.
-	{ "gold": 1000, "gems": 5 },
-	{ "gold": 10000, "gems": 50 },
+	# v1.62: Kurs unveraendert 1 Diamant = 1 000 Gold. Damit ist die Holzkiste
+	# (12 Diamanten) genau 12 000 Gold wert = 4 Runden Gold-Auszahlung.
+	{ "gold": 1000, "gems": 1 },
+	{ "gold": 10000, "gems": 12 },
 ]
 
 
@@ -4890,21 +4890,21 @@ func buy_chest(chest_id: String) -> Dictionary:
 	if cost <= 0:
 		print("[CHEST] FEHLER: unbekannte Kiste '%s'" % chest_id)
 		return { "ok": false, "error": "unbekannte Kiste" }
-	# v1.62 (E): Kisten werden in GOLD bezahlt (Holzkiste 12 000, Silber 30 000,
-	# Goldkiste 64 000). Diamanten bleiben Belohnung und Zweitwaehrung.
-	if gold < cost:
-		print("[CHEST] FEHLER: zu wenig Gold (%d von %d)" % [gold, cost])
-		return { "ok": false, "error": "zu wenig Gold" }
+	# v1.62: Kisten werden weiter mit DIAMANTEN bezahlt (12 / 18 / 28). Gold
+	# kommt aus den Runs und geht in Karten und Level - Diamanten in Kisten.
+	if gems < cost:
+		print("[CHEST] FEHLER: zu wenig Diamanten (%d von %d)" % [gems, cost])
+		return { "ok": false, "error": "zu wenig Diamanten" }
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 	var res: Dictionary = LootTable.roll(chest_id, _cosmetic_catalog(), _owned_map(), rng)
 	if not bool(res.get("ok", false)):
 		print("[CHEST] FEHLER: %s" % str(res.get("error", "?")))
 		return res
-	var gold_vor: int = gold
-	gold -= cost
-	print("[CHEST][KAUF] tier=%s preis=%d gold_vorher=%d gold_nachher=%d waehrung=gold" % [
-		chest_id, cost, gold_vor, gold])
+	var gems_vor: int = gems
+	gems -= cost
+	print("[CHEST][KAUF] tier=%s preis=%d gems_vorher=%d gems_nachher=%d waehrung=diamanten" % [
+		chest_id, cost, gems_vor, gems])
 	# v1.52: Bonus je Seltenheit buchen (Niete bekommt keinen Bonus)
 	if str(res.get("kind", "")) != "none":
 		res = _apply_chest_bonus(res)

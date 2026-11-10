@@ -6,7 +6,7 @@ extends RefCounted
 var host: Node = null
 
 # v1.39 D2: Profilformat mit stabilen IDs (Skins/Huete heissen, nicht nur Index)
-# v1.62 (C1): v5 = Spieler-Level (p_level/p_xp) + Diamanten-Kurs 200 Gold
+# v1.62 (C1): v5 = Spieler-Level (p_level/p_xp). Diamanten bleiben unveraendert.
 const PROFILE_VERSION := 5
 
 const HAT_RARITY := ["common", "common", "common", "rare", "rare", "common", "rare", "rare", "epic", "legendary",
@@ -323,18 +323,12 @@ func _migrate_profile(d: Dictionary, ver: int) -> void:
 		# v1.62 (C1/C8): Das Spieler-Level ist NEU. Alte Profile starten bei
 		# Level 1 mit 0 XP - aus xp_total werden KEINE Level rueckwirkend
 		# vergeben (sonst waeren es 20+ Level Goldlawine auf einen Schlag).
+		# Diamanten und Kistenpreise bleiben unveraendert, deshalb keine
+		# Umrechnung der Bestaende.
 		host.p_level = 1
 		host.p_xp = 0
-		# v1.62 (E): Diamanten-Kurs 1 000 -> 200 Gold je Diamant. Alte
-		# Bestaende werden einmalig x5 gerechnet, damit sie gleich viel wert
-		# bleiben (1 000 Gold/Gem -> 200 Gold/Gem = Faktor 5).
-		var gems_alt: int = int(host.gems)
-		if gems_alt > 0:
-			host.gems = gems_alt * 5
-			if host.has_method("_save_high_score"):
-				host.call("_save_high_score")
-		print("[PROFILE][MIGR] von=v%d nach=v5 p_level=%d p_xp=%d rueckwirkend=0 gems_umgerechnet=%d gems=%d ok=true" % [
-			ver, host.p_level, host.p_xp, gems_alt, int(host.gems)])
+		print("[PROFILE][MIGR] von=v%d nach=v5 p_level=%d p_xp=%d rueckwirkend=0 gems_unveraendert=%d ok=true" % [
+			ver, host.p_level, host.p_xp, int(host.gems)])
 	if ver < PROFILE_VERSION:
 		print("[PROFILE][MIGR] format v%d -> v%d gesichert" % [ver, PROFILE_VERSION])
 		_save_profile()

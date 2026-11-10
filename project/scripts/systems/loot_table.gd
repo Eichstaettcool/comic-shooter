@@ -1,11 +1,13 @@
 extends RefCounted
 # Runde 67: Gewichtete Kisten-Inhalte (nur Kosmetik).
-# v1.62 (E): cost ist GOLD (Holzkiste 12 000 / Silber 30 000 / Goldkiste 64 000).
+# v1.62: cost ist DIAMANTEN (unveraendert: 12 / 18 / 28). Gold ist die
+# Progression-Waehrung (Run-Auszahlung, Karten, Level-Up), Diamanten sind die
+# Kisten-Waehrung - deshalb bleibt dieser Preis wie er war.
 # Bewusst eigenstaendig und ohne UI, damit es headless testbar ist.
 
 const CHESTS := {
 	"standard": {
-		"cost": 12000,
+		"cost": 12,
 		"weights": { "common": 44.0, "rare": 15.5, "epic": 5.0, "legendary": 0.5 },
 		"kinds": ["color", "hat"],
 		"min_rarity": "",
@@ -17,7 +19,7 @@ const CHESTS := {
 	},
 	"silver": {
 		"label": "SILBER",
-		"cost": 30000,
+		"cost": 18,
 		"weights": { "common": 20.0, "rare": 30.0, "epic": 13.0, "legendary": 2.0 },
 		"kinds": ["color", "hat"],
 		"min_rarity": "",
@@ -28,7 +30,7 @@ const CHESTS := {
 		"gem_tiers": [5, 10, 15, 25, 40]
 	},
 	"premium": {
-		"cost": 64000,
+		"cost": 28,
 		"weights": { "common": 0.0, "rare": 40.0, "epic": 19.5, "legendary": 5.5 },
 		"kinds": ["color", "hat", "skin"],
 		"min_rarity": "",

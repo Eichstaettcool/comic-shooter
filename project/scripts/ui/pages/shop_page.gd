@@ -162,11 +162,6 @@ func _open_chest_page() -> void:
 		host.shop_scroll.scroll_vertical if host.shop_scroll != null else -1))
 
 
-func _tausender(n: int) -> String:
-	# v1.62: 12000 -> "12 000" (deutsche Tausendertrennung, schmal)
-	return Economy.fmt(n)
-
-
 func _chest_card(tier: String, title: String, accent: Color, odds: Array) -> Control:
 	# R2/R3: Automaten-Karte. Oben ein FENSTER (320x300) mit Goldrand, in dem
 	# die Kiste sitzt; darunter Namensbalken, vier Chancen-Zeilen und Kaufknopf.
@@ -269,7 +264,7 @@ func _chest_card(tier: String, title: String, accent: Color, odds: Array) -> Con
 		row.add_child(pl)
 
 	# --- Kaufknopf ---
-	var b: Button = host._slot_button("%s GOLD ÖFFNEN" % _tausender(LootTable.chest_cost(tier)), 24)
+	var b: Button = host._slot_button("%d 💎 ÖFFNEN" % LootTable.chest_cost(tier), 24)
 	b.name = "BuyChest_" + tier
 	b.custom_minimum_size = Vector2(320, 64)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER

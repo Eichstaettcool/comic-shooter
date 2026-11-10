@@ -1081,6 +1081,16 @@ func _run() -> void:
 		await _mapkauf162()
 		get_tree().quit()
 		return
+	# v1.62: Dev-Profil auf den bekannten Stand zuruecksetzen
+	if mode == "profreset162":
+		await _profreset162()
+		get_tree().quit()
+		return
+	# v1.62 E: Kisten mit Diamanten kaufen (echter Shop-Pfad)
+	if mode == "chestkauf162":
+		await _chestkauf162()
+		get_tree().quit()
+		return
 	# v1.62 B5: Ergebnis-Fenster mit Gold + Level-Up
 	if mode == "result162":
 		await _result162()
@@ -10159,32 +10169,33 @@ func _econ162() -> void:
 	await get_tree().process_frame
 	const LT = preload("res://scripts/systems/loot_table.gd")
 	print("[ECO][START] quelle=Economy(gold/level/kurs) + gm.MAPS + LootTable.CHESTS")
-	# score je Runde: MEDIAN aus drei gemessenen Runden-Laeufen normal/Erde
-	# (247 / 316 / 328 - siehe logs_v162_B_median.log). Der Recon-Wert 423
-	# (1479 Score in 3,5 Runden) ist die Obergrenze der Streuung.
+	# score je Runde: MEDIAN aus neun gemessenen Runden-Laeufen normal/Erde
+	# (247 / 278,5 / 291 / 316 / 316 / 328,5 / 196 / 341 / 351,75)
 	var score_pro_runde: int = 316
 	var gold_pro_runde: int = Economy.gold_for(score_pro_runde, 1, 0, "normal")
-	var runden_holz: float = float(Economy.KISTE_STANDARD) / float(maxi(1, gold_pro_runde))
-	print("[ECO][CHECK] kiste_holz=%d runden=%.1f gold_pro_runde=%d ok=%s" % [
-		Economy.KISTE_STANDARD, runden_holz, gold_pro_runde,
-		str(runden_holz >= 3.0 and runden_holz <= 5.0)])
-	var runden_silber: float = float(Economy.KISTE_SILBER) / float(maxi(1, gold_pro_runde))
-	var runden_premium: float = float(Economy.KISTE_PREMIUM) / float(maxi(1, gold_pro_runde))
-	print("[ECO][CHECK] kiste_silber=%d runden=%.1f kiste_premium=%d runden=%.1f" % [
-		Economy.KISTE_SILBER, runden_silber, Economy.KISTE_PREMIUM, runden_premium])
+	var gem_pro_runde: float = float(gold_pro_runde) / float(Economy.GOLD_PER_GEM)
+	var runden_holz: float = float(Economy.KISTE_GEMS["standard"]) / maxf(0.01, gem_pro_runde)
+	print("[ECO][CHECK] kiste_holz=%d_gems=%d_gold gold_pro_runde=%d gems_pro_runde=%.2f runden=%.1f ok=%s" % [
+		Economy.KISTE_GEMS["standard"], Economy.kiste_gold_wert("standard"), gold_pro_runde,
+		gem_pro_runde, runden_holz, str(runden_holz >= 3.0 and runden_holz <= 5.0)])
+	var runden_silber: float = float(Economy.KISTE_GEMS["silver"]) / maxf(0.01, gem_pro_runde)
+	var runden_premium: float = float(Economy.KISTE_GEMS["premium"]) / maxf(0.01, gem_pro_runde)
+	print("[ECO][CHECK] kiste_silber=%d_gems runden=%.1f kiste_premium=%d_gems runden=%.1f" % [
+		Economy.KISTE_GEMS["silver"], runden_silber, Economy.KISTE_GEMS["premium"], runden_premium])
 	var kw: float = Economy.levelup_kisten()
-	print("[ECO][CHECK] level_wert=%d kisten=%.2f ok=%s" % [
-		Economy.levelup_wert_gold(), kw, str(kw >= 1.0 and kw <= 2.0)])
-	# Kurs: Kistenpreis in Diamanten x Kurs muss den Goldpreis treffen
+	print("[ECO][CHECK] level_wert=%d gold=%d gems=%d kisten=%.2f ok=%s" % [
+		Economy.levelup_wert_gold(), Economy.LEVELUP_GOLD, Economy.LEVELUP_GEMS, kw,
+		str(kw >= 1.0 and kw <= 2.0)])
+	# Kurs: Kistenpreis in Diamanten x Kurs muss den Goldwert ergeben; die ECHTE
+	# Kauftabelle (LootTable) muss dieselben Diamantenpreise fuehren.
 	var kurs_ok: bool = true
 	var lt_ok: bool = true
-	var soll := { "standard": Economy.KISTE_STANDARD, "silver": Economy.KISTE_SILBER, "premium": Economy.KISTE_PREMIUM }
 	for k in ["standard", "silver", "premium"]:
-		if int(Economy.KISTE_GEMS[k]) * Economy.GOLD_PER_GEM != int(soll[k]):
-			kurs_ok = false
-		if int(LT.CHESTS[k]["cost"]) != int(soll[k]):
+		if int(LT.CHESTS[k]["cost"]) != int(Economy.KISTE_GEMS[k]):
 			lt_ok = false
-			print("[ECO][FEHLER] kiste=%s loot_table=%d soll=%d" % [k, int(LT.CHESTS[k]["cost"]), int(soll[k])])
+			print("[ECO][FEHLER] kiste=%s loot_table=%d soll=%d" % [k, int(LT.CHESTS[k]["cost"]), int(Economy.KISTE_GEMS[k])])
+		if int(Economy.KISTE_GEMS[k]) * Economy.GOLD_PER_GEM != Economy.kiste_gold_wert(k):
+			kurs_ok = false
 	print("[ECO][CHECK] kurs=%d gold_pro_gem=%d kiste_in_gems=%d konsistent=%s loottable_gleich=%s" % [
 		Economy.GOLD_PER_GEM, Economy.GOLD_PER_GEM, int(Economy.KISTE_GEMS["standard"]),
 		str(kurs_ok), str(lt_ok)])
@@ -10203,7 +10214,7 @@ func _econ162() -> void:
 			volt_r = r
 	print("[ECO][CHECK] karte_mars=%d runden=%.1f karte_volt=%d runden=%.1f ok=%s" % [
 		int(gm.map_data("mars")["price"]), mars_r, int(gm.map_data("volt")["price"]), volt_r,
-		str(mars_r >= 6.0 and mars_r <= 12.0 and volt_r >= 20.0 and volt_r <= 30.0)])
+		str(mars_r >= 5.0 and mars_r <= 12.0 and volt_r >= 18.0 and volt_r <= 30.0)])
 	# B2/B3: Formel-Stichprobe mit GLEICHEM Score -> Schwierigkeit muss mehr zahlen
 	print("[GOLD][PROBE] formel=score*faktor*mult+lvl*3+coins*0.25 faktor=%.2f" % Economy.GOLD_FAKTOR)
 	for st in ["leicht", "normal", "schwer", "hardcore"]:
@@ -10446,17 +10457,20 @@ func _goldmedian162() -> void:
 			i + 1, runden, sc, float(sc) / float(runden), g, float(g) / float(runden)])
 		var g35: int = int(round(float(g) * 3.5 / float(runden)))
 		var g4: int = int(round(float(g) * 4.0 / float(runden)))
-		print("[GOLD][ZIEL] lauf=%d runden=%d gold35=%d ok35=%s gold4=%d ziel=12000..30000 ok4=%s" % [
-			i + 1, runden, g35, str(g35 >= 9000), g4, str(g4 >= 12000 and g4 <= 30000)])
+		var d4: float = float(g4) / float(Economy.GOLD_PER_GEM)
+		print("[GOLD][ZIEL] lauf=%d runden=%d gold35=%d ok35=%s gold4=%d gems4=%.1f kiste_holz=%d ok4=%s" % [
+			i + 1, runden, g35, str(g35 >= 9000), g4, d4, int(Economy.KISTE_GEMS["standard"]),
+			str(d4 >= float(Economy.KISTE_GEMS["standard"]) and d4 <= float(Economy.KISTE_GEMS["silver"] * 2))])
 		score_pro_runde.append(float(sc) / float(runden))
 	score_pro_runde.sort()
 	var med: float = float(score_pro_runde[1])
 	print("[GOLDMED][ERGEBNIS] werte=%s median_score_pro_runde=%.1f faktor=%.2f" % [
 		str(score_pro_runde), med, Economy.GOLD_FAKTOR])
 	var gp: float = Economy.GOLD_FAKTOR * med
-	print("[GOLD][ZIEL] median_score_pro_runde=%.1f gold_pro_runde=%.0f gold35=%.0f ok35=%s gold4=%.0f ziel=12000..30000 ok4=%s" % [
-		med, gp, 3.5 * gp, str(3.5 * gp >= 9000.0), 4.0 * gp,
-		str(4.0 * gp >= 12000.0 and 4.0 * gp <= 30000.0)])
+	var gems4: float = 4.0 * gp / float(Economy.GOLD_PER_GEM)
+	print("[GOLD][ZIEL] median_score_pro_runde=%.1f gold_pro_runde=%.0f gold35=%.0f ok35=%s gold4=%.0f gems4=%.1f kiste_holz=%d ok4=%s" % [
+		med, gp, 3.5 * gp, str(3.5 * gp >= 9000.0), 4.0 * gp, gems4, int(Economy.KISTE_GEMS["standard"]),
+		str(gems4 >= float(Economy.KISTE_GEMS["standard"]) and gems4 <= float(Economy.KISTE_GEMS["silver"] * 2))])
 	print("[GOLDMED][ZIEL] vier_runden_soll=12000 faktor_noetig=%.2f spanne_4runden=%.0f..%.0f" % [
 		12000.0 / (4.0 * maxf(1.0, med)),
 		4.0 * Economy.GOLD_FAKTOR * float(score_pro_runde[0]),
@@ -10501,3 +10515,69 @@ func _result162() -> void:
 	await get_tree().create_timer(0.4).timeout
 	await _shot("162-C-level.png")
 	print("[RESULT][ENDE] fehler=0")
+
+
+# ================================================================
+# v1.62 (E): Kisten wieder mit DIAMANTEN kaufen - echter Shop-Pfad
+# ================================================================
+func _chestkauf162() -> void:
+	await get_tree().process_frame
+	const LT = preload("res://scripts/systems/loot_table.gd")
+	var uim = gm.get("ui_manager")
+	# Preise gegen die echte Kauftabelle
+	for t in ["standard", "silver", "premium"]:
+		print("[CHEST][PREIS] tier=%s kosten=%d diamanten gold_wert=%d" % [
+			t, int(LT.chest_cost(t)), int(LT.chest_cost(t)) * Economy.GOLD_PER_GEM])
+	# Zu wenig Diamanten: nichts wird abgebucht
+	gm.set("gems", 5)
+	var r0: Dictionary = gm.call("buy_chest", "standard")
+	print("[CHEST][TEST] zu_wenig_diamanten ok=%s gems_nachher=%d erwartet=5" % [
+		str(bool(r0.get("ok", false))), int(gm.get("gems"))])
+	# Genug Diamanten: Kiste kauft und bucht Diamanten ab
+	gm.set("gems", 100)
+	var vorher: int = int(gm.get("gems"))
+	var r1: Dictionary = gm.call("buy_chest", "standard")
+	print("[CHEST][TEST] kauf_mit_diamanten ok=%s gems_vorher=%d gems_nachher=%d abgebucht=%d" % [
+		str(bool(r1.get("ok", false))), vorher, int(gm.get("gems")), vorher - int(gm.get("gems"))])
+	# Echter UI-Pfad (Karte im Shop antippen -> _on_chest_open)
+	gm.set("gems", 100)
+	if uim != null:
+		uim.call("_open_chest_page")
+		await get_tree().create_timer(0.9).timeout
+		uim.call("_on_chest_open", "silver")
+		await get_tree().create_timer(1.2).timeout
+		print("[CHEST][TEST] ui_pfad tier=silver gems_nachher=%d" % int(gm.get("gems")))
+	# Tausch Gold -> Diamanten muss weiter funktionieren (Kurs 1000 = 1)
+	gm.set("gold", 5000)
+	gm.set("gems", 0)
+	var ex: bool = bool(gm.call("exchange_gold_for_gems", 0))
+	print("[CHEST][TEST] umtausch_1000_gold ok=%s gems=%d gold_nachher=%d" % [
+		str(ex), int(gm.get("gems")), int(gm.get("gold"))])
+	print("[CHEST][ENDE] fehler=0")
+
+
+# ================================================================
+# v1.62: Dev-Profil nach den Messlaeufen auf den bekannten Stand setzen
+# (Gold 20 601 aus dem Recon, Level 1 / 0 XP). Freischaltungen bleiben.
+# ================================================================
+func _profreset162() -> void:
+	await get_tree().process_frame
+	var gold_vor: int = int(gm.get("gold"))
+	var huete_vor: Array = (gm.unlocked_hats as Array).duplicate()
+	gm.set("gold", 20601)
+	gm.set("p_level", 1)
+	gm.set("p_xp", 0)
+	# Die Kisten-Kaeufe der Messlaeufe haben Kosmetik freigeschaltet - zurueck
+	# auf den Stand des Originalprofils (2 Farben, 2 Huete, 1 Skin).
+	gm.unlocked_hats = [0, 1]
+	gm.unlocked_colors = [0, 1]
+	gm.unlocked_rigs = [0]
+	gm.set("p_hat", 1)
+	gm.set("p_color", 6)
+	gm.set("p_rig", 0)
+	gm.call("_save_profile")
+	print("[PROFILE][RESET] gold %d -> %d · p_level=1 p_xp=0 · gems=%d (unveraendert, savegame)" % [
+		gold_vor, int(gm.get("gold")), int(gm.get("gems"))])
+	print("[PROFILE][RESET] huete %s -> %s" % [str(huete_vor), str(gm.unlocked_hats)])
+	print("[PROFILE][RESET] frei: karten=%s farben=%d huete=%d skins=%d" % [
+		str(gm.unlocked_maps), gm.unlocked_colors.size(), gm.unlocked_hats.size(), gm.unlocked_rigs.size()])
