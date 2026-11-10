@@ -63,6 +63,11 @@ func _ensure_run() -> void:
 	_gen_run()
 	print("[TEX][LAZY] run-Gruppe gezeichnet: keys=%d ms=%d" % [textures.size(), Time.get_ticks_msec() - t0])
 
+# v1.61 (C4): Run-Gruppe bewusst jetzt bauen (z. B. vor dem LAN-Beitritt).
+func prebuild_run() -> void:
+	_ensure_run()
+
+
 func get_texture(key: String) -> Texture2D:
 	# v1.43 (S6.2): Vor dem Boot-Ende fehlende Keys synchron nachziehen.
 	if not boot_done:

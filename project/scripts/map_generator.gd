@@ -189,8 +189,12 @@ func generate_map(cols: int, rows: int, tile_sz: int, seed_value: int = 0) -> vo
 			var pos = Vector2(x * tile_size + tile_size / 2, y * tile_size + tile_size / 2)
 			walkable_positions.append(pos)
 
+	var _t0: int = Time.get_ticks_msec()
 	_carve_river(cols, rows)
+	var _t1: int = Time.get_ticks_msec()
 	rebuild_visuals()
+	print("[MAP][ZEIT] kacheln=%d fluss_ms=%d visuals_ms=%d gesamt_ms=%d" % [
+		cols * rows, _t1 - _t0, Time.get_ticks_msec() - _t1, Time.get_ticks_msec() - _t0])
 
 func _carve_river(cols: int, rows: int) -> void:
 	# Bugfix Runde 20: alte Fluss-Nodes IMMER freigeben. Vorher stapelten sich die

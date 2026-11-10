@@ -34,6 +34,7 @@ var lives: int = 0                 # gekaufte Revive-Versicherungen (max 2)
 var hearts_bought: int = 0         # +1-Herz-Kaeufe (max 5)
 # v1.51: Skills, die im Runden-Shop dauerhaft fuer diesen Run gekauft werden
 var skill_stacks: Dictionary = {}   # skill_speed/skill_reload/skill_damage -> Stufe
+var _mon_pos: Dictionary = {}        # v1.61 (A5): Instanz -> {p, t} fuer Steck-Fest-Erkennung
 var shield_extra: int = 0
 var offer_id: String = ""          # "Angebot des Tages"
 var offer_bought: bool = false
@@ -86,7 +87,16 @@ func reset(diff: String = "normal") -> void:
 	print("[WAVE][RESET] modus=runden grad=%s herzen=%d" % [difficulty, int(d["herzen"])])
 
 
+func _start_bei_runde(n: int) -> void:
+	# v1.61 (A6): Test-Haken - Runde n direkt beginnen (fuer Boss-Runden, die
+	# der Bot im Durchlauf nicht erreicht). Aendert nichts am Spielverlauf.
+	round_no = maxi(1, n - 1)
+	print("[RUNDEN][SPRUNG] ziel_runde=%d" % n)
+	start_round()
+
+
 func start_round() -> void:
+	_mon_pos.clear()   # v1.61 (A5): Instanz-IDs werden wiederverwendet
 	if active:
 		print("[WAVE][START] ignoriert (runde laeuft schon)")
 		return
@@ -322,6 +332,25 @@ func process_round(delta: float) -> void:
 		erholung_count += 1
 		erholung_left = 6.0
 		print("[BAL][ERHOLUNG] modus=runden nr=%d spawn=0 gegner_aktiv=%d dauer=6.0" % [round_no, noch_lebend])
+	# v1.61 (A5): Geister-Gegner aufloesen. Messung: in Runde 6 blieb EIN RED
+	# ueber 120 s irgendwo stehen (Log: 12x `feld={ "RED": 1 }`), die Runde
+	# endete nie - ein steckengebliebener Gegner ist eine Endlos-Runde.
+	# Regel: bewegt sich ein Monster 6 s lang nicht (>14 px) und ist weiter als
+	# 700 px weg, wird es in Spielernaehe neu gesetzt.
+	var jetzt: float = Time.get_ticks_msec() / 1000.0
+	for gm_i in planned:
+		if not is_instance_valid(gm_i) or gm_i.is_queued_for_deletion():
+			continue
+		var mid: int = gm_i.get_instance_id()
+		var alt: Dictionary = _mon_pos.get(mid, {})
+		var mp: Vector2 = gm_i.global_position
+		if alt.is_empty() or (alt["p"] as Vector2).distance_to(mp) > 14.0:
+			_mon_pos[mid] = { "p": mp, "t": jetzt }
+		elif jetzt - float(alt["t"]) > 6.0:
+			_mon_pos[mid] = { "p": mp, "t": jetzt }
+			if is_instance_valid(host.player) and mp.distance_to(host.player.global_position) > 700.0:
+				gm_i.global_position = host.player.global_position + Vector2(360, -40)
+				print("[WAVE][GEIST] typ=%s repositioniert=true grund=steckt_fest" % Rounds.type_name(int(gm_i.get("type"))))
 	# Rundenschluss: alles gespawnt UND nichts mehr am Leben
 	if not _queue_has_left() and alive <= 0:
 		_round_cleared()
@@ -356,11 +385,44 @@ func _karten_typ(mtype: int) -> int:
 		ziel = int(kandidaten[randi() % kandidaten.size()])
 	else:
 		ziel = int(passend[randi() % passend.size()])
+	# v1.61 (A3): Hoechstens ein Drittel Fernkaempfer je Runde. Auf Volt ist
+	# der einzige Laeufer VOLT_TROOPER (schiesst) - eine ganze Runde Schuetzen
+	# ist eine andere Bedrohung als eine Runde Laeufer und war toedlich
+	# (Messung: tot nach 19,6 s, treffer60=15.3). Ab einem Drittel wird ein
+	# Nahkaempfer der Karte gewaehlt.
+	if Balance.ist_fernkaempfer(ziel) and _fern_anteil_zu_hoch():
+		var nah: Array = []
+		for t2 in kandidaten:
+			# Keine Hetzer als Ersatz: ein Kamikaze-Drohnenschwarm ist eine
+			# andere (haertere) Bedrohung als der geplante Laeufer.
+			if not Balance.ist_fernkaempfer(int(t2)) and Balance.rolle_von_type(int(t2)) != "hetzer":
+				nah.append(int(t2))
+		if not nah.is_empty():
+			var ersatz: int = int(nah[randi() % nah.size()])
+			if not _typ_map_gemeldet:
+				print("[RUNDEN][MIX] fernkaempfer_deckel=true ersatz=%s karte=%s" % [
+					Rounds.type_name(ersatz), karte])
+			ziel = ersatz
 	if not _typ_map_gemeldet:
 		_typ_map_gemeldet = true
 		print("[RUNDEN][TYP] runde=%d plan=%s -> %s rolle=%s karte=%s" % [
 			round_no, Rounds.type_name(mtype), Rounds.type_name(ziel), rolle, karte])
 	return ziel
+
+
+func _fern_anteil_zu_hoch() -> bool:
+	var fern: int = 0
+	var gesamt: int = 0
+	for mm in planned:
+		if not is_instance_valid(mm) or mm.is_queued_for_deletion():
+			continue
+		gesamt += 1
+		if Balance.ist_fernkaempfer(int(mm.get("type"))):
+			fern += 1
+	# Plandwert der Runde zaehlt mit, damit der Deckel ab dem ersten Gegner greift
+	if gesamt < 2:
+		return false
+	return float(fern) >= float(gesamt) * 0.34
 
 
 func _spawn_one(mtype: int) -> void:

@@ -286,6 +286,13 @@ const TYP_DMG := {
 }
 
 
+# v1.61 (A3): Welche Typen schiessen? (monster_ai setzt dort `ranged = true`.)
+const FERNKAMPF := [4, 10, 11, 13, 14, 26, 29]
+
+static func ist_fernkaempfer(t: int) -> bool:
+	return int(t) in FERNKAMPF
+
+
 static func basis_dmg(t: int) -> int:
 	return int(TYP_DMG.get(int(t), 1))
 

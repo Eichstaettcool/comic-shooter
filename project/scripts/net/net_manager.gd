@@ -45,6 +45,26 @@ func _ready() -> void:
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.connection_failed.connect(_on_conn_failed)
 	multiplayer.server_disconnected.connect(_on_server_down)
+	multiplayer.connected_to_server.connect(_on_connected_ok)
+
+
+# v1.61 (C4): Der Client baut beim Koop-Start die Karte auf (3,5 s) und haengt
+# dabei 7 s im Main-Thread - ENet erklaerte ihn in dieser Zeit fuer tot
+# ("Verbindung zum Host verloren"). Timeout auf 32 s / min 5 s anheben, damit
+# der Aufbau die Verbindung nicht abreisst.
+func _set_peer_timeout(id: int) -> void:
+	var mp := multiplayer.multiplayer_peer
+	if mp is ENetMultiplayerPeer:
+		var ep: ENetPacketPeer = (mp as ENetMultiplayerPeer).get_peer(id)
+		if ep != null:
+			# ENet: limit = Paketzaehler, min/max = Millisekunden (limit < min < max)
+			ep.set_timeout(32, 5000, 32000)
+			print("[LAN][TIMEOUT] peer=%d limit=32 min=5000ms max=32000ms" % id)
+
+
+func _on_connected_ok() -> void:
+	print("[LAN][VERBUNDEN] server_id=%d" % multiplayer.get_unique_id())
+	_set_peer_timeout(1)
 
 # Broadcast-Ziele: Limited-Broadcast + Broadcast-Adresse jedes Interfaces.
 # (Manche WLAN-Router/APs verwerfen 255.255.255.255 — dann greift die
@@ -199,6 +219,7 @@ func begin_run() -> void:
 # ---------------- Callbacks ----------------
 func _on_peer_connected(id: int) -> void:
 	partner_id = id
+	_set_peer_timeout(id)
 	if is_host:
 		# Lobby (Runde 10): NICHT automatisch starten — der Host drueckt START.
 		if not lobby.has(id):
@@ -291,6 +312,7 @@ signal my_player_synced(x: float, y: float, hp: int, mx: int, weapon: String, an
 signal mobs_synced(data: PackedFloat32Array)
 signal items_synced(data: PackedFloat32Array, types: PackedStringArray, rarities: PackedStringArray)
 signal shot_synced(x: float, y: float, angle: float)
+signal enemy_shot_synced(x: float, y: float, angle: float, speed: float)
 signal coop_game_over()
 signal remote_input_received(peer_id: int, dx: float, dy: float, shoot: bool, angle: float)
 signal coop_profile_received(peer_id: int, peer_name: String, color: int, hat: int, rig: int)
@@ -328,6 +350,17 @@ func h_send_items(data: PackedFloat32Array, types: PackedStringArray, rarities: 
 
 func h_send_shot(x: float, y: float, angle: float) -> void:
 	coop_shot.rpc(x, y, angle)
+
+# v1.61 (C3): Gegner-Geschoss an die Clients spiegeln (nur Optik, kein Schaden).
+func h_send_enemy_shot(x: float, y: float, angle: float, speed: float) -> void:
+	if multiplayer.get_peers().is_empty():
+		return
+	coop_enemy_shot.rpc(x, y, angle, speed)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func coop_enemy_shot(x: float, y: float, angle: float, speed: float) -> void:
+	enemy_shot_synced.emit(x, y, angle, speed)
 
 func h_send_game_over() -> void:
 	coop_over.rpc()

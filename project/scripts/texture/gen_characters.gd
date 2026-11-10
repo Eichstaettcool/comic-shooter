@@ -256,7 +256,7 @@ static func _center_run(img: Image, y: int, cx_guess: int) -> Vector3:
 	return best
 
 
-static func _head_metrics(img: Image) -> Dictionary:
+static func _head_metrics(img: Image, rig: int = -1) -> Dictionary:
 	# v1.39 C7: Kopflogik aus dem GEZEICHNETEN Bild ableiten. Gesucht wird der
 	# zusammenhaengende Lauf um die Mittelachse, der mindestens 12 px breit ist
 	# und es auch in den zwei Zeilen darunter bleibt - damit fallen Antennen,
@@ -286,7 +286,20 @@ static func _head_metrics(img: Image) -> Dictionary:
 	# Pixel im Kopfbereich, mindestens 2 px breit - damit fallen einzelne
 	# Glanzpunkte und Helmdetails heraus). Der Hut wird daran gehindert, es
 	# zu ueberdecken.
-	var eyes: Array = eye_pixels(img, { "top": float(top), "links": best.x, "rechts": best.y })
+	var eyes: Array = []
+	var registriert: Array = EYE_REG.get(rig, []) if rig >= 0 else []
+	if registriert.size() == 2:
+		# v1.61: exakte Augenmitte aus dem Zeichenweg. 3x3 je Auge = Pupille
+		# plus ein Ring Augapfel/Maske; nur diese Pixel werden vom Hut
+		# freigehalten und als Augenband gemeldet.
+		for z in registriert:
+			var zc: Vector2 = z as Vector2
+			for yy in range(int(round(zc.y)) - 1, int(round(zc.y)) + 2):
+				for xx in range(int(round(zc.x)) - 1, int(round(zc.x)) + 2):
+					if xx >= 0 and xx < w and yy >= 0 and yy < h:
+						eyes.append(Vector2i(xx, yy))
+	else:
+		eyes = eye_pixels(img, { "top": float(top), "links": best.x, "rechts": best.y })
 	var eye_top: int = -1
 	var eye_bot: int = -1
 	for ep in eyes:
@@ -445,6 +458,13 @@ const FIXED_HATS := [15, 16, 22]
 # Hutunterkante -> Kopfoberkante ueber alle 21 Kopf-Huete = 0 px). Sie brauchen
 # deshalb keine Verschiebung; der Eintrag haelt das Messergebnis fest, damit die
 # Tabelle vollstaendig ist und ein spaeterer Kopf-Umbau nicht still durchfaellt.
+# v1.61: Augenmitte je Rig, beim ZEICHNEN registriert (exakt, keine Pixel-
+# Heuristik). Grund: das alte Verfahren suchte weisse Augaepfel und scheiterte
+# auf der weissen Joker-Maske (ganzes Gesicht = "Auge") und auf blauen Iris.
+# _eye_pair() und GenConcepts._face() tragen ihre Zentren hier ein.
+static var EYE_REG: Dictionary = {}
+static var _eye_last: Array = []
+
 const RIG_HAT_ADJ := { 7: 4.0, 8: 3.0, 9: 4.0, 10: 4.0,
 	11: 0.0, 12: 0.0, 13: 0.0, 14: 0.0, 15: 0.0, 16: 0.0 }
 
@@ -558,6 +578,12 @@ static func _hat_layer_fast(hat: int, head: Dictionary, scale_mul: float = 1.0, 
 	print("[HAT][PLATZ] hut=%d rig=%d oben=%.1f unten=%.1f kopf=%.0f augen=%.0f skala=%.2f" % [
 		hat, rig, y_top, y_bot, float(head.get("top", 13.0)), float(head.get("eye_top", 0.0)), s])
 	if absf(s - 1.0) < 0.01 and absf(dx) < 0.4 and absf(dy) < 0.4:
+		# v1.61: auch unveraendert darf kein Hutpixel auf einer Pupille liegen
+		for ep in (head.get("eye_px", []) as Array):
+			var ex0: int = int((ep as Vector2i).x)
+			var ey0: int = int((ep as Vector2i).y)
+			if ex0 >= 0 and ex0 <= 63 and ey0 >= 0 and ey0 <= 63:
+				layer.set_pixel(ex0, ey0, Color(0, 0, 0, 0))
 		return layer
 	var out := Image.create(64, 64, false, Image.FORMAT_RGBA8)
 	out.fill(Color(0, 0, 0, 0))
@@ -663,6 +689,7 @@ static func _hat_layer_for_slow(hat: int, head: Dictionary, scale_mul: float = 1
 static func _eye_pair(img: Image, cxa: float, cxb: float, cy: float, style: String, iris: Color = Color(0.10, 0.10, 0.16)) -> void:
 	# v1.41 (S3b): echte Augen statt einzelner Pixel - Augapfel, Pupille,
 	# Glanzpunkt. Ohne das wirken die Figuren auf dem Sammelbild gesichtslos.
+	_eye_last = [Vector2(cxa, cy), Vector2(cxb, cy)]
 	for i in range(2):
 		var ex: float = cxa if i == 0 else cxb
 		match style:
@@ -781,7 +808,7 @@ static func _make_player_rig(idx: int, shirt: Color = Color(0.20, 0.60, 1.0), pa
 		if _head_cache.has(body_key):
 			head = _head_cache[body_key]
 		else:
-			head = _head_metrics(img)
+			head = _head_metrics(img, idx)
 			_head_cache[body_key] = head
 		# v1.55: Oberkante der SILHOUETTE - auf Kapuzen-/Helm-Skins liegt die
 		# gemessene Kopfform tiefer als die sichtbare Figur, dadurch schwebten
@@ -823,6 +850,7 @@ static func _rig_body(idx: int, shirt: Color, pants: Color, noweapon: bool, bare
 	var key := "%d_%d_%d_%s_%s" % [idx, shirt.to_rgba32(), pants.to_rgba32(), str(noweapon), str(bare_head)]
 	if _rig_body_cache.has(key):
 		return (_rig_body_cache[key] as Image).duplicate()
+	_eye_last = []
 	# Runde 42: SKINS sind komplette Charakter-Looks UND nehmen die gewaehlte
 	# Spielerfarbe an - Farbe x Haut x Skin sind frei kombinierbar.
 	_aa = true
@@ -846,6 +874,7 @@ static func _rig_body(idx: int, shirt: Color, pants: Color, noweapon: bool, bare
 				_outlined_disc(img, 32, 21, 10, skin, 3)
 			_disc(img, 27, 21, 2, Color(1.0, 0.86, 0.30))
 			_disc(img, 37, 21, 2, Color(1.0, 0.86, 0.30))
+			_eye_last = [Vector2(27, 21), Vector2(37, 21)]
 			_disc(img, 32, 36, 4, Color(1.0, 0.82, 0.22))
 			_outlined_ellipse(img, 26, 47, 4, 8, pants, 2)
 			_outlined_ellipse(img, 38, 47, 4, 8, pants, 2)
@@ -875,6 +904,13 @@ static func _rig_body(idx: int, shirt: Color, pants: Color, noweapon: bool, bare
 			_outlined_ellipse(img, 38, 47, 4, 8, pants.lerp(metal, 0.15), 2)
 			_outlined_disc(img, 32, 21, 12, metal.lightened(0.12), 3)
 			_rect(img, 24, 18, 16, 6, shirt)
+			# v1.61 (D5): Der Roboter hatte gar keine Augen - im Visier zwei
+			# Leuchtpunkte, damit das Hutgate "Augen sichtbar" messen kann.
+			_disc(img, 27, 21, 2.0, Color(0.55, 0.95, 1.0))
+			_disc(img, 37, 21, 2.0, Color(0.55, 0.95, 1.0))
+			_px(img, 27, 21, Color(1, 1, 1))
+			_px(img, 37, 21, Color(1, 1, 1))
+			_eye_last = [Vector2(27, 21), Vector2(37, 21)]
 			# v1.54: Antenne 2 px tiefer - die Kugel lag bei y=3 mit Radius 4
 			# ueber den Bildrand und war oben abgeschnitten.
 			_rect(img, 31, 5, 3, 8, Color(0.45, 0.50, 0.60))
@@ -904,6 +940,7 @@ static func _rig_body(idx: int, shirt: Color, pants: Color, noweapon: bool, bare
 			_disc(img, 35, 21, 2.6, Color(0.45, 0.95, 1.0, 0.45), true)
 			_px(img, 29, 21, Color(0.85, 1.0, 1.0))
 			_px(img, 35, 21, Color(0.85, 1.0, 1.0))
+			_eye_last = [Vector2(29, 21), Vector2(35, 21)]
 			_px(img, 28, 21, Color(0.55, 0.98, 1.0))
 			_px(img, 34, 21, Color(0.55, 0.98, 1.0))
 			# Arme als Zipfel
@@ -953,6 +990,8 @@ static func _rig_body(idx: int, shirt: Color, pants: Color, noweapon: bool, bare
 			_outlined_disc(img, 32, 21, 12, suit, 3)
 			_ellipse(img, 35, 22, 8, 6, Color(0.35, 0.72, 0.88), true)
 			_px(img, 33, 22, Color(1, 1, 1, 0.85))
+			# v1.61 (D5): Augen fehlten komplett (Gesicht war eine Flaeche).
+			_eye_pair(img, 28.0, 36.0, 22.0, "normal", Color(0.14, 0.30, 0.55))
 			_rect(img, 31, 5, 3, 8, Color(0.60, 0.64, 0.72))
 			_disc(img, 32, 5, 3, shirt)
 			_rect(img, 16, 26, 7, 16, OUTLINE)
@@ -1047,6 +1086,7 @@ static func _rig_body(idx: int, shirt: Color, pants: Color, noweapon: bool, bare
 			# zwei grosse ovale Augen, absichtlich asymmetrisch
 			_ellipse(img, 27, 24, 4.2, 5.4, Color(0.06, 0.06, 0.10))
 			_ellipse(img, 37, 23, 3.4, 4.4, Color(0.06, 0.06, 0.10))
+			_eye_last = [Vector2(27, 24), Vector2(37, 23)]
 			_disc(img, 26, 22, 1.4, Color(0.95, 0.98, 0.55), true)
 			_disc(img, 36, 21, 1.1, Color(0.95, 0.98, 0.55), true)
 			# EINE Antenne
@@ -1169,7 +1209,12 @@ static func _rig_body(idx: int, shirt: Color, pants: Color, noweapon: bool, bare
 			_rect(img, 56, 28, 3, 8, gun)
 	# v1.41 (S3b): Gesichter und Koerper-Shading vor der Hut-Montage
 	_face_pass(img, idx)
+	# v1.61: Konzept-Skins (11-16) zeichnen ihr Gesicht in GenConcepts._face.
+	if idx >= 11 and idx <= 16 and GenConcepts.LAST_EYES.size() == 2:
+		_eye_last = GenConcepts.LAST_EYES.duplicate()
 	_shade_body(img, shirt, pants)
+	if _eye_last.size() == 2:
+		EYE_REG[idx] = _eye_last.duplicate()
 	_rig_body_cache[key] = img.duplicate()
 	return img
 

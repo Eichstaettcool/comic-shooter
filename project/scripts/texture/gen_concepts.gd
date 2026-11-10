@@ -23,9 +23,24 @@ static func _cloth(img: Image, cx: float, cy: float, rx: float, ry: float, base:
 		_thick_line(img, Vector2(x0, cy - ry * 0.40), Vector2(x0 + 1.5, cy + ry * 0.55), 0.9, base.darkened(0.28))
 
 
+static var LAST_EYES: Array = []
+
+
 static func _face(img: Image, cx: float, cy: float, style: String, skin: Color, accent: Color) -> void:
 	# Jedes Gesicht hat Augapfel, Pupille und Glanzpunkt - sonst wirkt die
 	# Figur gesichtslos (das war die Kritik an der ersten Fassung).
+	# v1.61: Augenmitte fuer die Hut-Platzierung melden (exakt statt geraten).
+	match style:
+		"oni":
+			LAST_EYES = [Vector2(cx - 4.2, cy - 1.0), Vector2(cx + 4.2, cy - 1.0)]
+		"paint":
+			LAST_EYES = [Vector2(cx - 3.6, cy - 2.0), Vector2(cx + 3.6, cy - 2.0)]
+		"skull":
+			LAST_EYES = [Vector2(cx - 3.4, cy - 1.0), Vector2(cx + 3.4, cy - 1.0)]
+		"visor":
+			LAST_EYES = [Vector2(cx - 3.0, cy), Vector2(cx + 3.0, cy)]
+		_:
+			LAST_EYES = [Vector2(cx - 3.8, cy - 0.5), Vector2(cx + 3.8, cy - 0.5)]
 	match style:
 		"grim":
 			_outlined_disc(img, cx, cy, 10, skin, 3)

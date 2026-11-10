@@ -1283,8 +1283,8 @@ func _load_profile() -> void: _prof_p()._load_profile()
 const SlotMachine = preload("res://scripts/slot_machine.gd")
 
 # B5: einzige Versionsquelle fuer Menue, Log und Export-Preset
-const APP_VERSION := "1.60"
-const APP_BUILD := 60
+const APP_VERSION := "1.61"
+const APP_BUILD := 61
 # v1.43 (S6.5): Laufzeit-Messung fuers Geraet
 var _perf_lauf_s: float = 0.0
 var _perf_tick: float = 0.0
@@ -1879,6 +1879,7 @@ func _ready():
 	ui_manager.revive_hold_changed.connect(_on_revive_hold)
 	NetManager.items_synced.connect(_on_items_synced)
 	NetManager.shot_synced.connect(_on_shot_synced)
+	NetManager.enemy_shot_synced.connect(_on_enemy_shot)
 	NetManager.coop_game_over.connect(_on_coop_game_over)
 	NetManager.remote_input_received.connect(_on_remote_input)
 	NetManager.coop_profile_received.connect(_on_coop_profile)
@@ -2484,7 +2485,13 @@ func _slot_texture_profile(slot: int) -> Dictionary:
 # ---------------- LAN-Partner ----------------
 func _on_lan_run_start() -> void:
 	# Client: Host hat den Run freigegeben -> Co-op-Welt aufbauen
+	# v1.61 (C1): Zustandszeile - ohne sie war "Client sieht keine Gegner"
+	# nicht von "Client startet gar nicht" zu unterscheiden.
+	print("[LAN][RUNSTART] rolle=%s state=%d peers=%d host=%s" % [
+		"host" if NetManager.is_host else "client", int(current_state),
+		multiplayer.get_peers().size(), str(NetManager.is_host)])
 	if current_state != GameState.MENU and current_state != GameState.LOBBY:
+		print("[LAN][RUNSTART] ignoriert grund=state_%d" % int(current_state))
 		return
 	if NetManager.is_host:
 		return
@@ -2528,6 +2535,13 @@ func start_lan_host(wanted_players: int = 2) -> void:
 		ui_manager.lan_status.text = "HOST: %s  ·  PORT %d" % [NetManager.get_local_ip(), NetManager.ENET_PORT]
 
 func start_lan_join(ip: String) -> void:
+	# v1.61 (C4): Die Run-Texturen VOR dem Verbindungsaufbau erzeugen. Der
+	# Client braucht sie beim Kartenaufbau (Fluss/Ufer/Grund); wurde dort
+	# nachgeladen, stand der Main-Thread 3,2 s und ENet warf ihn raus
+	# ("Verbindung zum Host verloren"). Hier blockiert es noch vor dem Handshake.
+	var _t_pre: int = Time.get_ticks_msec()
+	TextureManager.prebuild_run()
+	print("[LAN][PREBUILD] run_texturen ms=%d" % (Time.get_ticks_msec() - _t_pre))
 	var err: String = NetManager.join_game(ip)
 	if err != "":
 		ui_manager.lan_status.text = err
@@ -2674,6 +2688,8 @@ func _on_net_hit_request(monster_id: int, damage: int) -> void:
 
 
 func _on_coop_init(net_seed: int, chests: PackedFloat32Array, zone_data: PackedFloat32Array, biome: String, map_id: String = "") -> void:
+	print("[LAN][INIT] seed=%d biome=%s karte=%s pending=%s" % [
+		net_seed, biome, map_id, str(_pending_client_start)])
 	_net_seed = net_seed
 	_net_chests = chests
 	_net_zones = zone_data
@@ -2683,9 +2699,12 @@ func _on_coop_init(net_seed: int, chests: PackedFloat32Array, zone_data: PackedF
 
 func _try_start_coop_client() -> void:
 	if not _pending_client_start or _net_seed == 0:
+		print("[LAN][START-CHECK] warte pending=%s seed=%d" % [str(_pending_client_start), _net_seed])
 		return
 	if current_state != GameState.MENU and current_state != GameState.LOBBY:
+		print("[LAN][START-CHECK] warte state=%d" % int(current_state))
 		return
+	print("[LAN][START-CHECK] starte client=true seed=%d karte=%s" % [_net_seed, _net_map])
 	_pending_client_start = false
 	_start_coop_client()
 
@@ -2718,18 +2737,27 @@ func _start_coop_client() -> void:
 		biome_id = _net_biome
 	map_generator.biome_id = biome_id
 	map_generator.clear_map()
+	# v1.61 (C4): Aufbauzeit je Schritt messen. Der Client blockierte 7,7 s und
+	# verlor dabei die ENet-Verbindung ("Verbindung zum Host verloren").
+	var _t_build: int = Time.get_ticks_msec()
 	map_generator.generate_map(MAP_COLS, MAP_ROWS, TILE_SIZE, _net_seed)
+	print("[COOP][BUILD] schritt=map ms=%d" % (Time.get_ticks_msec() - _t_build))
 	if not season_unlocks.has(active_map):
 		season_unlocks[active_map] = ["spring"]
 	season_id = planet_season(active_map)
 	map_generator.set_season(season_id)
+	var _t_obs: int = Time.get_ticks_msec()
 	map_generator.place_planet_obstacles(get_vegetation())
+	print("[COOP][BUILD] schritt=hindernisse ms=%d" % (Time.get_ticks_msec() - _t_obs))
 	biome_id = _net_biome
 	if _net_biome == "" or _net_biome == "meadow":
 		biome_id = str(map_data()["biome"])
 	map_generator.set_biome(biome_id)
 	map_generator.detail_level = quality
+	var _t_vis: int = Time.get_ticks_msec()
 	map_generator.rebuild_visuals()
+	print("[COOP][BUILD] schritt=visuals ms=%d gesamt=%d" % [
+		Time.get_ticks_msec() - _t_vis, Time.get_ticks_msec() - _t_build])
 	# Monster-Geister leeren
 	for id in _ghosts.keys():
 		var g = _ghosts[id]
@@ -3233,6 +3261,17 @@ func _on_shot_synced(x: float, y: float, angle_deg: float) -> void:
 	if is_instance_valid(player):
 		player.call("play_shot_visual")
 	_spawn_cosmetic_projectile(Vector2(x, y), deg_to_rad(angle_deg))
+
+func _on_enemy_shot(x: float, y: float, angle: float, speed: float) -> void:
+	# v1.61 (C3): Client sieht das Gegner-Geschoss (Optik, kein Schaden -
+	# Treffer rechnet der Host).
+	if not coop_client or current_state != GameState.PLAYING:
+		return
+	_spawn_cosmetic_projectile(Vector2(x, y), angle)
+	_proj_sync_n += 1
+	if _proj_sync_n % 10 == 1:
+		print("[LAN][PROJ] client=true nr=%d pos=(%.0f,%.0f) spd=%.0f" % [_proj_sync_n, x, y, speed])
+
 
 func _spawn_cosmetic_projectile(pos: Vector2, angle: float) -> void:
 	if projectile_scene == null:
@@ -3968,7 +4007,17 @@ func _on_boss_hp(cur: int, mx: int):
 	ui_manager.update_boss_hp(cur, mx)
 
 # Werfer-Gegner: gelbe Kugel in Player-Richtung
-func spawn_projectile(position: Vector2, dir: Vector2, dmg: int, spd: float, chain: int = 0) -> void: _spawn_p().spawn_projectile(position, dir, dmg, spd, chain)
+var _proj_sync_n: int = 0
+
+func spawn_projectile(position: Vector2, dir: Vector2, dmg: int, spd: float, chain: int = 0) -> void:
+	_spawn_p().spawn_projectile(position, dir, dmg, spd, chain)
+	# v1.61 (C3): Gegner-Geschosse an den Client spiegeln. Vorher sah der
+	# zweite Spieler im Koop nur die eigenen Schuesse.
+	if coop_host and NetManager.has_partner():
+		NetManager.h_send_enemy_shot(position.x, position.y, dir.angle(), spd)
+		_proj_sync_n += 1
+		if _proj_sync_n % 10 == 1:
+			print("[LAN][PROJ] host_sendet=true client=false nr=%d dmg=%d spd=%.0f" % [_proj_sync_n, dmg, spd])
 
 func spawn_banana(position: Vector2, dir: Vector2, dmg: int, spd: float) -> void:
 	if projectile_scene == null:

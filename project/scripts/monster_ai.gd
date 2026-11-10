@@ -492,6 +492,9 @@ func _physics_process(delta: float) -> void:
 	if dist > 0.001:
 		direction = to_target / dist
 	ranged = false
+	# v1.61 (A4): Geschossschaden kommt aus damage_amount, nicht aus einer
+	# Zahl im Aufruf. Vorher feuerte VOLT_TROOPER hart 2 Schaden, obwohl der
+	# Runden-Modus ihn auf 1 herunterrechnet - Runde 1 auf Volt war toedlich.
 
 	if type == MonsterType.YELLOW and dist < 320.0:
 		# WERFER: bleibt auf Abstand und schießt
@@ -504,7 +507,7 @@ func _physics_process(delta: float) -> void:
 		shoot_timer -= delta
 		if shoot_timer <= 0.0 and gm != null:
 			shoot_timer = 3.0
-			gm.call("spawn_projectile", global_position + direction * 22.0, direction, 1, 175.0)
+			gm.call("spawn_projectile", global_position + direction * 22.0, direction, damage_amount, 175.0)
 	elif type == MonsterType.PYRO:
 		# FEUERWERFER (Lava): hält Abstand, wirft große Feuerbälle
 		if direction != Vector2.ZERO:
@@ -519,7 +522,7 @@ func _physics_process(delta: float) -> void:
 		shoot_timer -= delta
 		if shoot_timer <= 0.0 and gm != null and dist < 620.0:
 			shoot_timer = 3.0
-			gm.call("spawn_projectile", global_position + direction * 26.0, direction, 1, 210.0)
+			gm.call("spawn_projectile", global_position + direction * 26.0, direction, damage_amount, 210.0)
 	elif type == MonsterType.BURROWER:
 		# GRABER (Wüste): gräbt sich unter und taucht beim Helden wieder auf
 		velocity = direction * speed * zone_boost * frost
@@ -542,7 +545,7 @@ func _physics_process(delta: float) -> void:
 		shoot_timer -= delta
 		if shoot_timer <= 0.0 and gm != null and dist < 460.0:
 			shoot_timer = 2.8
-			gm.call("spawn_projectile", global_position + direction * 24.0, direction, 1, 210.0)
+			gm.call("spawn_projectile", global_position + direction * 24.0, direction, damage_amount, 210.0)
 	elif type == MonsterType.MARS_ROVER:
 		# MARS-ROVER: faehrt langsam, rammt dann in Schueben (kurze Anlauf-Warnung)
 		if direction.x != 0.0:
@@ -583,7 +586,7 @@ func _physics_process(delta: float) -> void:
 		shoot_timer -= delta
 		if shoot_timer <= 0.0 and gm != null and dist < 430.0:
 			shoot_timer = 3.1
-			gm.call("spawn_projectile", global_position + direction * 20.0, direction, 1, 175.0)
+			gm.call("spawn_projectile", global_position + direction * 20.0, direction, damage_amount, 175.0)
 	elif type == MonsterType.MARS_DRONE:
 		# MARS-DROHNE: stuermt direkt auf den Helden zu (Kamikaze)
 		if direction.x != 0.0:
@@ -624,7 +627,7 @@ func _physics_process(delta: float) -> void:
 		shoot_timer -= delta
 		if shoot_timer <= 0.0 and gm != null and dist < 520.0:
 			shoot_timer = 2.4
-			gm.call("spawn_projectile", global_position + direction * 26.0, direction, 2, 240.0)
+			gm.call("spawn_projectile", global_position + direction * 26.0, direction, damage_amount, 240.0)
 	elif type == MonsterType.VOLT_SPOOLER:
 		# Runde 49: NEUER Gegner - SPULENTROOPER. Langsam und zaeh,
 		# haelt auf mittlere Distanz und schiesst eine 3er-Salve.
@@ -643,7 +646,7 @@ func _physics_process(delta: float) -> void:
 			# Salve: 3 Kugeln leicht gestreut
 			for k in range(-1, 2):
 				var ds := direction.rotated(float(k) * 0.20)
-				gm.call("spawn_projectile", global_position + ds * 30.0, ds, 3, 215.0)
+				gm.call("spawn_projectile", global_position + ds * 30.0, ds, damage_amount, 215.0)
 
 	elif type == MonsterType.VINE_TRAP:
 		# RANKENFALLE: verwurzelt, schnappt zu wenn der Held nahe kommt

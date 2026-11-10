@@ -345,7 +345,13 @@ func _dichte_tick(delta: float, langsam: bool) -> void:
 		return
 	_dichte_t = 0.0
 	var vorher: int = aktiv
-	_spawn_schub(1, "", 620.0, 780.0)
+	# v1.61 (B4): Bei leerem Feld bis zu zwei Gegner und NAEHER setzen.
+	# Vorher kam alle 1,2 s EIN Gegner bei 620-780 px - der laeuft dem Spieler
+	# hinterher, das Feld blieb messbar leer ([BAL][DICHTE] aktiv=0 ueber
+	# 15 s). Naeher + zwei auf einmal schliesst die Luecke in <= 2,4 s.
+	var fehlt: int = minimum - aktiv
+	var n: int = clampi(fehlt, 1, 2)
+	_spawn_schub(n, "", 380.0, 520.0)
 	var nachher: int = _count_aktiv()
 	print("[BAL][DICHTE] aktiv=%d min=%d nachschub=%d langsam=%s t=%.1f" % [
 		vorher, minimum, nachher - vorher, str(langsam), t])
