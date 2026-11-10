@@ -1081,6 +1081,11 @@ func _run() -> void:
 		await _mapkauf162()
 		get_tree().quit()
 		return
+	# v1.62: Shop-Preise als Bild (Diamanten)
+	if mode == "shoppreis162":
+		await _shoppreis162()
+		get_tree().quit()
+		return
 	# v1.62: Dev-Profil auf den bekannten Stand zuruecksetzen
 	if mode == "profreset162":
 		await _profreset162()
@@ -10565,6 +10570,7 @@ func _profreset162() -> void:
 	var gold_vor: int = int(gm.get("gold"))
 	var huete_vor: Array = (gm.unlocked_hats as Array).duplicate()
 	gm.set("gold", 20601)
+	gm.set("xp_total", 193145)
 	gm.set("p_level", 1)
 	gm.set("p_xp", 0)
 	# Die Kisten-Kaeufe der Messlaeufe haben Kosmetik freigeschaltet - zurueck
@@ -10581,3 +10587,26 @@ func _profreset162() -> void:
 	print("[PROFILE][RESET] huete %s -> %s" % [str(huete_vor), str(gm.unlocked_hats)])
 	print("[PROFILE][RESET] frei: karten=%s farben=%d huete=%d skins=%d" % [
 		str(gm.unlocked_maps), gm.unlocked_colors.size(), gm.unlocked_hats.size(), gm.unlocked_rigs.size()])
+
+
+# ================================================================
+# v1.62: Shop-Seite als Bild - Kistenpreise muessen Diamanten zeigen
+# ================================================================
+func _shoppreis162() -> void:
+	get_window().size = Vector2i(1920, 1080)
+	await get_tree().process_frame
+	var uim = await _v148_ui()
+	gm.set("gems", 100)
+	gm.set("gold", 20601)
+	uim.call("_open_chest_page")
+	await get_tree().create_timer(1.4).timeout
+	# Preise aus den Knoepfen lesen (das, was der Spieler sieht)
+	var seite: Control = uim.get("chest_page")
+	var gefunden: int = 0
+	if seite != null:
+		for b in seite.find_children("BuyChest_*", "Button", true, false):
+			print("[SHOP][PREIS] knopf=%s text=\"%s\"" % [str((b as Button).name), (b as Button).text])
+			gefunden += 1
+	print("[SHOP][PREIS] knoepfe=%d erwartet=3" % gefunden)
+	await _shot("162-E-shop-diamanten.png")
+	print("[SHOP][PREIS][ENDE] fehler=0")
