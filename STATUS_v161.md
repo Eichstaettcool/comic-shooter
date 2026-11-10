@@ -54,7 +54,20 @@ Gate: `bash tools/pruef_gate.sh` · Bericht: `pruefbericht/GATE_*.md` · Logs: `
 
 ## Builds
 
-- `dist/ComicShooter-v161.apk` — 29 937 873 B, `versionName=1.61 versionCode=61`, `apksigner verify` rc=0 (debug-signiert, kein Release-Keystore im Projekt)
-- `dist/ComicShooter-v161.exe` — 112 392 632 B, Smoke: `[BUILD] Versionsanzeige v1.61 aktiv (Build 61)`
+- `dist/ComicShooter-v161.apk` — **31 797 469 B**, `versionCode=61 versionName=1.61`, `apksigner verify` rc=0, Zertifikat **CN=Godot** (SHA-256 `4ee47a2b…` = identisch mit v1.60)
+- `dist/ComicShooter-v161.exe` — 112 393 544 B, Smoke: `[BUILD] Versionsanzeige v1.61 aktiv (Build 61)`, `[BAL][ENDE] fehler=0`
 - Kopien: `C:/Users/vince/Downloads/ComicShooter-v161.apk` / `.exe`
-- SHA-256 (Anfang): APK `de58157cd3d21941…`, EXE `1bf29021492f1e6f…`
+- SHA-256 (Anfang): APK `45079276b60e4255…`, EXE `1bf29021492f1e6f…`
+
+### Warum die erste v1.61-APK nicht installierbar war (Beleg)
+
+`--export-release` baut ohne `keystore/*` im Preset **keine** Signatur („Release-Keystore
+konnte nicht gefunden werden"), die Datei war 29 937 873 B und unsigniert; nachsigniert mit
+dem **Android**-Debug-Key (`CN=Android Debug`, `3a2b444b…`) → andere Signatur als das
+installierte v1.60 (`CN=Godot`, `4ee47a2b…`) → Android verweigert das Update.
+
+Richtig ist `--export-debug`: Godot signiert dann mit
+`C:/Users/vince/AppData/Roaming/Godot/keystores/debug.keystore` (`CN=Godot`), 31 797 469 B.
+Beleg am Emulator (v1.60 vorinstalliert): `adb install -r` → **Success**,
+`dumpsys package` → `versionCode=61 versionName=1.61`, Prozess läuft (`pid`), Godot-Splash
+gerendert (`Vulkan … llvmpipe`), 0 `FATAL EXCEPTION`.

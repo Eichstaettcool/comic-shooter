@@ -153,6 +153,9 @@ var lobby_my_ready: bool = false
 var lan_count_btns: Array = []
 var main_score_chip: PanelContainer = null
 var main_gold_chip: PanelContainer = null
+# v1.62 (C7): Spieler-Level + XP-Balken auf der Startseite
+var level_chip: PanelContainer = null
+var level_bar: ProgressBar = null
 var shop_page: Control = null
 var info_page: Control = null
 var info_origin: String = "settings"
@@ -1779,6 +1782,35 @@ func _create_start_screen():
 	(main_gold_chip.get_meta("label") as Label).name = "GoldLabel"
 	row3.add_child(main_gold_chip)
 
+	# v1.62 (C7): Spieler-Level + XP-Balken direkt unter dem Gold
+	var row4 = HBoxContainer.new()
+	row4.name = "StartRow4"
+	row4.alignment = BoxContainer.ALIGNMENT_CENTER
+	row4.add_theme_constant_override("separation", 12)
+	row4.custom_minimum_size = Vector2(1180, 44)
+	row4.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(row4)
+	level_chip = _make_chip("LEVEL 1", Color(0.22, 0.18, 0.40), 24)
+	(level_chip.get_meta("label") as Label).name = "LevelLabel"
+	row4.add_child(level_chip)
+	level_bar = ProgressBar.new()
+	level_bar.name = "LevelBar"
+	level_bar.custom_minimum_size = Vector2(420, 24)
+	level_bar.show_percentage = false
+	level_bar.max_value = 6000
+	level_bar.value = 0
+	var lbsb := StyleBoxFlat.new()
+	lbsb.bg_color = Color(0.20, 0.22, 0.30, 1.0)
+	lbsb.border_color = Color(0.55, 0.48, 0.85, 0.95)
+	lbsb.set_border_width_all(2)
+	lbsb.set_corner_radius_all(6)
+	level_bar.add_theme_stylebox_override("background", lbsb)
+	var lbsf := StyleBoxFlat.new()
+	lbsf.bg_color = Color(0.66, 0.50, 1.0)
+	lbsf.set_corner_radius_all(4)
+	level_bar.add_theme_stylebox_override("fill", lbsf)
+	row4.add_child(level_bar)
+
 	# Zahnrad ZULETZT -> liegt obenauf und ist klickbar
 	var gear := Button.new()
 	gear.name = "GearButton"
@@ -2937,6 +2969,29 @@ func set_start_gold(g: int) -> void:
 		if l3:
 			l3.text = "GOLD: %d" % g
 
+
+func refresh_level_ui() -> void:
+	# v1.62 (C7): Spieler-Level + XP-Balken. Schreibt die Belegzeile mit dem
+	# TEXT, der wirklich im Chip steht (kein zweiter Rechenweg).
+	if game_manager == null:
+		return
+	var lvl: int = int(game_manager.p_level)
+	var xp: int = int(game_manager.p_xp)
+	var need: int = int(game_manager.call("level_need"))
+	if need <= 0:
+		need = Economy.level_need(lvl)
+	var text: String = "LEVEL %d · %s / %s" % [lvl, Economy.fmt(xp), Economy.fmt(need)]
+	if level_chip != null:
+		var lbl = level_chip.get_meta("label", null)
+		if lbl != null:
+			(lbl as Label).text = text
+	if level_bar != null:
+		level_bar.max_value = maxi(1, need)
+		level_bar.value = clampi(xp, 0, need)
+	var sichtbar: bool = level_chip != null and level_chip.is_visible_in_tree()
+	print("[UI][LEVEL] text=\"%s\" sichtbar=%s balken=%.0f/%.0f" % [
+		text, str(sichtbar), float(level_bar.value) if level_bar != null else -1.0, float(need)])
+
 # ============================================================
 # SHOP-SEITE (Kisten + Direktkauf)
 # ============================================================
@@ -3136,20 +3191,20 @@ func _on_chest_open(chest_id: String) -> void:
 	ftw.tween_property(fl, "color:a", 0.75, 0.06)
 	ftw.tween_property(fl, "color:a", 0.0, 0.22)
 	ftw.tween_callback(fl.queue_free)
-	var gems_vor: int = int(game_manager.gems)
+	var gold_vor: int = int(game_manager.gold)
 	var res: Dictionary = game_manager.call("buy_chest", chest_id)
-	print("[SHOP][KAUF] tier=%s abgebucht=%d gems_vorher=%d nachher=%d ok=%s" % [
-		chest_id, gems_vor - int(game_manager.gems), gems_vor, int(game_manager.gems),
+	print("[SHOP][KAUF] tier=%s abgebucht=%d gold_vorher=%d nachher=%d waehrung=gold ok=%s" % [
+		chest_id, gold_vor - int(game_manager.gold), gold_vor, int(game_manager.gold),
 		str(bool(res.get("ok", false)))])
 	refresh_chest_page()
 	if not bool(res.get("ok", false)):
 		if chest_msg != null:
-			chest_msg.text = "Nicht genug Edelsteine für die Kiste"
+			chest_msg.text = "Nicht genug Gold für die Kiste"
 		# v1.57b: Der kleine Hinweis am Seitenende wird auf dem Handy uebersehen -
 		# deshalb zusaetzlich ein deutliches Banner + Log mit den Zahlen.
-		show_banner("NICHT GENUG DIAMANTEN", Color(1.0, 0.45, 0.35))
-		print("[TOUCH][KAUF] tier=%s ok=false grund=zu_wenig_diamanten haben=%d braucht=%d" % [
-			chest_id, int(game_manager.gems), int(LootTable.chest_cost(chest_id))])
+		show_banner("NICHT GENUG GOLD", Color(1.0, 0.45, 0.35))
+		print("[TOUCH][KAUF] tier=%s ok=false grund=zu_wenig_gold haben=%d braucht=%d" % [
+			chest_id, int(game_manager.gold), int(LootTable.chest_cost(chest_id))])
 		return
 	# v1.52: Standard ist die neue Inszenierung (chest_open_ui); das alte
 	# Laufband bleibt per COMIC_CHEST_STYLE=0 erreichbar (Golden-Referenz).

@@ -6,7 +6,8 @@ extends RefCounted
 var host: Node = null
 
 # v1.39 D2: Profilformat mit stabilen IDs (Skins/Huete heissen, nicht nur Index)
-const PROFILE_VERSION := 4
+# v1.62 (C1): v5 = Spieler-Level (p_level/p_xp) + Diamanten-Kurs 200 Gold
+const PROFILE_VERSION := 5
 
 const HAT_RARITY := ["common", "common", "common", "rare", "rare", "common", "rare", "rare", "epic", "legendary",
 	"legendary", "rare", "epic",
@@ -67,6 +68,9 @@ func _load_profile() -> void:
 		# Meta-Progression (Runde 11)
 		host.gold = int(d.get("gold", 0))
 		host.xp_total = int(d.get("xp_total", 0))
+		# v1.62 (C1): Spieler-Level und Account-XP (Default Level 1 / 0 XP)
+		host.p_level = maxi(1, int(d.get("p_level", 1)))
+		host.p_xp = maxi(0, int(d.get("p_xp", 0)))
 		var uc = d.get("unlocked_colors", [0, 1])
 		if typeof(uc) == TYPE_ARRAY:
 			host.unlocked_colors = uc
@@ -178,6 +182,7 @@ func _save_profile() -> void:
 	var f := FileAccess.open("user://profile.save", FileAccess.WRITE)
 	if f:
 		f.store_var({ "version": PROFILE_VERSION,
+			"p_xp": host.p_xp, "p_level": host.p_level,
 			"p_rig_id": str(host.get_meta("p_rig_id", _rig_id(int(host.p_rig)))),
 			"p_hat_id": str(host.get_meta("p_hat_id", _hat_id(int(host.p_hat)))),
 			"unlocked_rig_ids": _ids_for(host.unlocked_rigs, TextureManager.RIG_NAMES),
@@ -314,6 +319,22 @@ func _migrate_profile(d: Dictionary, ver: int) -> void:
 	# v1.41 (S5): Die eigentliche Migration passiert in _resolve_ids_v4() -
 	# dort werden die stabilen IDs zuerst aufgeloest, erst danach gilt der
 	# Index. Hier bleibt nur noch das Sichern des neuen Formats.
+	if ver < 5:
+		# v1.62 (C1/C8): Das Spieler-Level ist NEU. Alte Profile starten bei
+		# Level 1 mit 0 XP - aus xp_total werden KEINE Level rueckwirkend
+		# vergeben (sonst waeren es 20+ Level Goldlawine auf einen Schlag).
+		host.p_level = 1
+		host.p_xp = 0
+		# v1.62 (E): Diamanten-Kurs 1 000 -> 200 Gold je Diamant. Alte
+		# Bestaende werden einmalig x5 gerechnet, damit sie gleich viel wert
+		# bleiben (1 000 Gold/Gem -> 200 Gold/Gem = Faktor 5).
+		var gems_alt: int = int(host.gems)
+		if gems_alt > 0:
+			host.gems = gems_alt * 5
+			if host.has_method("_save_high_score"):
+				host.call("_save_high_score")
+		print("[PROFILE][MIGR] von=v%d nach=v5 p_level=%d p_xp=%d rueckwirkend=0 gems_umgerechnet=%d gems=%d ok=true" % [
+			ver, host.p_level, host.p_xp, gems_alt, int(host.gems)])
 	if ver < PROFILE_VERSION:
 		print("[PROFILE][MIGR] format v%d -> v%d gesichert" % [ver, PROFILE_VERSION])
 		_save_profile()

@@ -80,9 +80,22 @@ func show_death_screen(current_score: int, best_score: int, gold_gain: int = 0, 
 	
 	var score_label = host.death_screen.find_child("ScoreLabel", true, false)
 	var best_label = host.death_screen.find_child("BestScoreLabel", true, false)
+	# v1.62 (C7/B5): Level-Ups des Runs mit anzeigen
+	var ups: int = 0
+	var plvl: int = 1
+	if host.game_manager != null:
+		ups = int(host.game_manager.get("last_run_levelups"))
+		plvl = int(host.game_manager.get("p_level"))
 	if score_label:
 		if gold_gain > 0:
-			score_label.text = "SCORE  %d\n+%d GOLD   ·   KONTO  %d" % [current_score, gold_gain, gold_total]
+			var run_gold: int = gold_gain - ups * Economy.LEVELUP_GOLD
+			var anzeige: String = "+%s GOLD" % Economy.fmt(run_gold)
+			if ups > 0:
+				anzeige += " · +%d LEVEL" % ups
+			score_label.text = "SCORE  %d\n%s   ·   KONTO  %s" % [
+				current_score, anzeige, Economy.fmt(gold_total)]
+			print("[GOLD][ANZEIGE] text=\"%s\" sichtbar=%s level=%d konto=%s" % [
+				anzeige, str(score_label.is_visible_in_tree()), plvl, Economy.fmt(gold_total)])
 		else:
 			score_label.text = "SCORE  %d" % current_score
 	if best_label:

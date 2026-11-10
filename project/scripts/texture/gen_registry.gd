@@ -52,7 +52,12 @@ static func boot_steps(tex: Dictionary, host: Node) -> Array:
 		tex["icon_crosshair"] = GenUi._make_crosshair_icon()
 		tex["icon_shield"] = GenUi._make_shield_icon()
 		tex["icon_coin"] = GenUi._make_coin_icon()
-		tex["coll_lock"] = GenUi._make_lock_chain(96)
+		# v1.62 (A1-A5): Kette ist ein KREUZ mit Schloss in der Mitte. Die Kachel
+		# ist 150 px gross - das Kreuz wird in dieser Groesse gezeichnet, die
+		# beiden kleineren Fassungen dienen dem Skalierungs-Beleg (A5).
+		tex["coll_lock"] = GenUi._make_lock_chain(150)
+		tex["coll_lock96"] = GenUi._make_lock_chain(96)
+		tex["coll_lock48"] = GenUi._make_lock_chain(48)
 		tex["wheel_icon_gold"] = GenUi._make_wheel_icon("gold", 96)
 		tex["wheel_icon_gems"] = GenUi._make_wheel_icon("gems", 96)
 		tex["wheel_icon_miss"] = GenUi._make_wheel_icon("miss", 96)

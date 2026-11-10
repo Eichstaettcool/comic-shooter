@@ -348,20 +348,27 @@ func _tile(idx: int, owned: bool, equipped: bool, rarity: String, tex: Texture2D
 	elif equipped:
 		tr.modulate = Color(1.12, 1.12, 1.12)
 	stack.add_child(tr)
-	if not owned:
+	# v1.62 (A4): Nur GESPERRTE Kacheln tragen das Kreuz. Eine ausgeruestete
+	# Kachel bleibt unveraendert - auch wenn das Profil (Altstand) eine Farbe
+	# ausgewaehlt hat, die nicht in unlocked_colors steht.
+	if not owned and not equipped:
 		var lock := TextureRect.new()
 		lock.name = "Lock"
 		lock.texture = TextureManager.get_texture("coll_lock")
-		lock.set_anchors_preset(Control.PRESET_CENTER)
-		lock.offset_left = -26
-		lock.offset_top = -26
-		lock.offset_right = 26
-		lock.offset_bottom = 26
+		# v1.62 (A2/A5): Das Kreuz liegt ueber der GANZEN Kachel (150 px) - kein
+		# 26-px-Offset mehr, sonst sitzt das Schloss nicht in der Kreuzmitte.
+		lock.set_anchors_preset(Control.PRESET_FULL_RECT)
+		lock.offset_left = 0
+		lock.offset_top = 0
+		lock.offset_right = 0
+		lock.offset_bottom = 0
 		lock.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		lock.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		lock.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		lock.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		stack.add_child(lock)
+		print("[SAMMLUNG][KREUZ] feld=%d idx=%d kachel=%.0fpx kreuz_vollflaechig=true offset=0" % [
+			kat, idx, float(stack.custom_minimum_size.x)])
 
 	# Seltenheitsbalken: 8 px, volle Kachelbreite
 	var bar := ColorRect.new()

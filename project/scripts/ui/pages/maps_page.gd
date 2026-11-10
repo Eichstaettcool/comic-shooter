@@ -14,7 +14,7 @@ func _create_maps_page() -> void:
 	box.add_child(host.maps_gold_chip)
 
 	var sub = Label.new()
-	sub.text = "Jede Karte ist eine eigene Welt mit eigenen Monstern. Freischalten per Schalter (XP in einem Run) oder mit Gold."
+	sub.text = "Jede Karte ist eine eigene Welt mit eigenen Monstern. Freischalten mit Gold - kein XP-Schalter mehr."
 	sub.label_settings = host._make_label_settings(22, Color(0.86, 0.90, 0.88), 5)
 	sub.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(sub)
@@ -74,27 +74,15 @@ func _create_maps_page() -> void:
 			sl.custom_minimum_size = Vector2(286, 30)
 			card.add_child(sl)
 
-			# Schalter-Block (Runde 12): Bedingung + Fortschritt
+			# v1.62 (D4): KEINE XP-Zeile und KEIN XP-Balken mehr - der Kauf haengt
+			# nur noch am Gold. Der Platzhalter haelt die Kartenhoehe gleich.
 			var gl := Label.new()
-			gl.label_settings = host._make_label_settings(16, Color(1.0, 0.86, 0.45), 4)
-			gl.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
+			gl.visible = false
 			gl.custom_minimum_size = Vector2(286, 44)
-			gl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			card.add_child(gl)
-
 			var gb := ProgressBar.new()
+			gb.visible = false
 			gb.custom_minimum_size = Vector2(286, 14)
-			gb.show_percentage = false
-			gb.max_value = 100
-			gb.value = 0
-			var gsb_bg = StyleBoxFlat.new()
-			gsb_bg.bg_color = Color(0.10, 0.11, 0.14, 0.85)
-			gsb_bg.set_corner_radius_all(6)
-			gb.add_theme_stylebox_override("background", gsb_bg)
-			var gsb_fg = StyleBoxFlat.new()
-			gsb_fg.bg_color = Color(0.35, 0.90, 0.70)
-			gsb_fg.set_corner_radius_all(6)
-			gb.add_theme_stylebox_override("fill", gsb_fg)
 			card.add_child(gb)
 
 			# Jahreszeiten-Streifen (Runde 13, nur Planeten mit Seasons)
@@ -114,7 +102,8 @@ func _create_maps_page() -> void:
 					sb2.pressed.connect(_on_season_pressed.bind(str(m["id"]), str(se["id"])))
 					srow.add_child(sb2)
 					sbtns.append(sb2)
-				print("[LAYOUT] karten_saisons planet=%s knoepfe=%d" % [str(m["id"]), sbtns.size()])
+				print("[LAYOUT] karten_saisons planet=%s knoepfe=%d xp_zeile=false gate=%s" % [
+					str(m["id"]), sbtns.size(), str((m.get("gate", {}) as Dictionary).keys())])
 				print("[MAP][SEASON] planet=%s knoepfe=%d" % [str(m["id"]), sbtns.size()])
 			var season_hint := Label.new()
 			season_hint.label_settings = host._make_label_settings(15, Color(0.72, 0.90, 1.0), 4)
@@ -147,7 +136,7 @@ func _create_maps_page() -> void:
 			b.custom_minimum_size = Vector2(286, 60)
 			b.pressed.connect(_on_map_action.bind(str(m["id"])))
 			card.add_child(b)
-			host.maps_cards.append({ "btn": b, "status": sl, "gate_label": gl, "gate_bar": gb,
+			host.maps_cards.append({ "btn": b, "status": sl, "gate_label": gl, "gate_bar": gb, "xp_zeile": false,
 				"season_btns": sbtns, "season_hint": season_hint, "mode_btns": mode_btns, "id": str(m["id"]) })
 
 	var back = host._make_styled_button("ZURUECK", Color(0.35, 0.38, 0.46), 30)
@@ -174,20 +163,13 @@ func refresh_maps_ui() -> void:
 		var gate: Dictionary = d.get("gate", {})
 		var gl: Label = c["gate_label"]
 		var gb: ProgressBar = c["gate_bar"]
-		if unlocked or gate.is_empty():
-			gl.text = ""
-			gb.visible = false
-		else:
-			var need := int(gate.get("need", 0))
-			var pre := str(gate.get("prereq", ""))
-			if pre != "" and not host.game_manager.is_map_unlocked(pre):
-				gl.text = "Erst " + str(host.game_manager.map_data(pre)["name"]) + " freischalten"
-				gb.visible = false
-			else:
-				gl.text = "SCHALTER: " + str(need) + " XP in EINEM Run  (Bestwert " + str(host.game_manager.best_run_xp) + ")"
-				gb.visible = true
-				gb.max_value = need
-				gb.value = mini(host.game_manager.best_run_xp, need)
+		# v1.62 (D2/D4): Es gibt keine XP-Schalter mehr. Die Zeile bleibt leer
+		# (kein Text, kein Balken) - der Kauf haengt ausschliesslich am Gold.
+		gl.text = ""
+		gl.visible = false
+		gb.visible = false
+		if not gate.is_empty():
+			print("[KARTE][GATE] planet=%s gate=%s unerwartet=true (sollte leer sein)" % [mid, str(gate.keys())])
 		# Jahreszeiten-Kacheln (Runde 136: Preis in Gold statt XP-Schalter)
 		if c.has("season_btns") and (c["season_btns"] as Array).size() > 0:
 			var planet: String = c["id"]
@@ -243,8 +225,13 @@ func refresh_maps_ui() -> void:
 		else:
 			sl.text = "GESPERRT"
 			sl.add_theme_color_override("font_color", Color(1.0, 0.6, 0.45))
-			b.text = "KAUFEN %d" % price
-			b.disabled = host.game_manager.gold < price
+			# v1.62 (D4): nur Preis + KAUFEN / GESPERRT (GOLD FEHLT)
+			if host.game_manager.gold >= price:
+				b.text = "KAUFEN  %s GOLD" % Economy.fmt(price)
+				b.disabled = false
+			else:
+				b.text = "GESPERRT (GOLD FEHLT)  %s" % Economy.fmt(price)
+				b.disabled = true
 
 
 func _on_season_mode(planet: String, mode: String) -> void:

@@ -436,30 +436,230 @@ static func _make_wheel_icon(kind: String, size: int = 96) -> ImageTexture:
 	return ImageTexture.create_from_image(small)
 
 
-static func _make_lock_chain(size: int = 96, col: Color = Color(0.80, 0.82, 0.88)) -> ImageTexture:
-	# v1.48 (B1): Kette + Vorhaengeschloss fuer GESPERRTE Sammlungs-Kacheln.
-	# Kette laeuft diagonal aus der linken oberen Ecke, das Schloss haengt
-	# mittig darunter. Bewusst klein (96 px Basis), damit es das Item nicht
-	# zudeckt.
-	var img = _new_img(96, 96)
-	var edge := Color(0.05, 0.05, 0.07, 0.95)
-	# Kette: drei Glieder von (8,8) nach (34,34)
-	var gl := [[14.0, 14.0], [24.0, 24.0], [33.0, 33.0]]
-	for g in gl:
-		_ring(img, float(g[0]), float(g[1]), 7.0, 4.0, edge)
-		_ring(img, float(g[0]), float(g[1]), 7.0, 2.0, col)
-	# Schlosskoerper (48..80 x 44..78)
-	_rect(img, 44, 42, 38, 36, edge)
-	_rect(img, 47, 45, 32, 30, Color(0.98, 0.80, 0.22))
-	_rect(img, 47, 45, 32, 4, Color(1.0, 0.92, 0.55))
-	# Buegel
-	_ring(img, 63.0, 42.0, 13.0, 6.0, edge)
-	_ring(img, 63.0, 42.0, 13.0, 3.0, col)
-	# Schluesselloch
-	_disc(img, 63.0, 57.0, 5.0, Color(0.12, 0.10, 0.08))
-	_rect(img, 61, 57, 4, 10, Color(0.12, 0.10, 0.08))
-	print("[TEX][LOCK] px=%d kette=3 schloss=1" % size)
-	return ImageTexture.create_from_image(img)
+static func _alpha_bbox(img: Image) -> Rect2i:
+	# v1.62: gemessene Bounding-Box aller Pixel mit sichtbarer Deckung.
+	var w: int = img.get_width()
+	var h: int = img.get_height()
+	var x0: int = w
+	var y0: int = h
+	var x1: int = -1
+	var y1: int = -1
+	for y in range(h):
+		for x in range(w):
+			if img.get_pixel(x, y).a > 0.05:
+				if x < x0:
+					x0 = x
+				if y < y0:
+					y0 = y
+				if x > x1:
+					x1 = x
+				if y > y1:
+					y1 = y
+	if x1 < 0:
+		return Rect2i(0, 0, 0, 0)
+	return Rect2i(x0, y0, x1 - x0 + 1, y1 - y0 + 1)
+
+
+static func _alpha_deckung(img: Image) -> Dictionary:
+	# v1.62 (A3): Deckung der Kachel in Prozent - einmal alpha-gewichtet
+	# (das, was das Auge vom Item verliert) und einmal hart (a > 0.5).
+	var w: int = img.get_width()
+	var h: int = img.get_height()
+	var summe: float = 0.0
+	var hart: int = 0
+	var rand: int = 0
+	for y in range(h):
+		for x in range(w):
+			var a: float = img.get_pixel(x, y).a
+			if a > 0.05:
+				summe += a
+				if a > 0.5:
+					hart += 1
+				if x == 0 or y == 0 or x == w - 1 or y == h - 1:
+					rand += 1
+	var flaeche: float = float(w * h)
+	return { "eff": summe * 100.0 / flaeche, "hart": float(hart) * 100.0 / flaeche, "rand": rand }
+
+
+static func _kreuz_messung(img: Image, lock_rect: Rect2i = Rect2i(0, 0, 0, 0)) -> Dictionary:
+	# v1.62 (A1/A5): Kreuz über PIXEL nachweisen, nicht über den Code.
+	# Gezaehlt werden zusammenhaengende Glieder (Flood-Fill), die NICHT im
+	# Schloss-Bereich liegen; jedes Glied wird seinem Diagonal-Arm zugeordnet.
+	# Vier Arme mit je n Gliedern = Kreuz.
+	var w: int = img.get_width()
+	var h: int = img.get_height()
+	var mid := Vector2(float(w) * 0.5, float(h) * 0.5)
+	var groesse: float = minf(float(w), float(h))
+	var maske: Image = _new_img(w, h)
+	var deckend: int = 0
+	for y in range(h):
+		for x in range(w):
+			var a: float = img.get_pixel(x, y).a
+			if a <= 0.25:
+				continue
+			if lock_rect.size.x > 0:
+				if x >= lock_rect.position.x - 1 and x <= lock_rect.position.x + lock_rect.size.x + 1 \
+						and y >= lock_rect.position.y - 1 and y <= lock_rect.position.y + lock_rect.size.y + 1:
+					continue
+			maske.set_pixel(x, y, Color(1, 1, 1, 1))
+			deckend += 1
+	var min_flaeche: int = maxi(3, int(groesse / 12.0))
+	var arm_lo: int = 0
+	var arm_ro: int = 0
+	var arm_lu: int = 0
+	var arm_ru: int = 0
+	var gesehen := {}
+	for y in range(h):
+		for x in range(w):
+			if maske.get_pixel(x, y).a <= 0.0:
+				continue
+			if gesehen.has(Vector2i(x, y)):
+				continue
+			# Flood-Fill (Stack statt Rekursion - GDScript-Rekursionsgrenze)
+			var stapel: Array = [Vector2i(x, y)]
+			gesehen[Vector2i(x, y)] = true
+			var flaeche: int = 0
+			var sx: float = 0.0
+			var sy: float = 0.0
+			while stapel.size() > 0:
+				var q: Vector2i = stapel.pop_back()
+				flaeche += 1
+				sx += float(q.x)
+				sy += float(q.y)
+				for n in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+					var nx: int = q.x + n.x
+					var ny: int = q.y + n.y
+					if nx < 0 or ny < 0 or nx >= w or ny >= h:
+						continue
+					if gesehen.has(Vector2i(nx, ny)):
+						continue
+					if maske.get_pixel(nx, ny).a <= 0.0:
+						continue
+					gesehen[Vector2i(nx, ny)] = true
+					stapel.append(Vector2i(nx, ny))
+			if flaeche < min_flaeche:
+				continue
+			var cx: float = sx / float(flaeche)
+			var cy: float = sy / float(flaeche)
+			if cx < mid.x and cy < mid.y:
+				arm_lo += 1
+			elif cx >= mid.x and cy < mid.y:
+				arm_ro += 1
+			elif cx < mid.x and cy >= mid.y:
+				arm_lu += 1
+			else:
+				arm_ru += 1
+	var arme: int = 0
+	var gl_min: int = 99
+	for n in [arm_lo, arm_ro, arm_lu, arm_ru]:
+		if n > 0:
+			arme += 1
+		gl_min = mini(gl_min, n)
+	if gl_min == 99:
+		gl_min = 0
+	# Diagonalen: jede der beiden Linien muss auf BEIDEN Seiten decken
+	var kette: int = 0
+	for richtung in [Vector2(1.0, 1.0), Vector2(1.0, -1.0)]:
+		var seiten: int = 0
+		for s in [1.0, -1.0]:
+			var r: Vector2 = richtung * float(s)
+			var treffer: int = 0
+			for i in range(200):
+				var t: float = float(i) / 199.0
+				var p: Vector2 = mid + r * lerpf(groesse * 0.06, groesse * 0.42, t)
+				var px: int = clampi(int(round(p.x)), 0, w - 1)
+				var py: int = clampi(int(round(p.y)), 0, h - 1)
+				if img.get_pixel(px, py).a > 0.25:
+					treffer += 1
+			if treffer >= 6:
+				seiten += 1
+		if seiten == 2:
+			kette += 1
+	return { "kette": kette, "arme": arme, "kreuz": arme == 4, "glieder_je_arm": gl_min,
+		"glieder": arm_lo + arm_ro + arm_lu + arm_ru, "deckend": deckend }
+
+
+static func _lock_verschoben(lock: Image, base: int, shift: Vector2i) -> Image:
+	# v1.62 (A2): Schloss-Ebene um `shift` verschieben (Pixelkopie, kein Tween).
+	var out := _new_img(base, base)
+	for y in range(base):
+		for x in range(base):
+			var sx: int = x - shift.x
+			var sy: int = y - shift.y
+			if sx < 0 or sy < 0 or sx >= base or sy >= base:
+				continue
+			out.set_pixel(x, y, lock.get_pixel(sx, sy))
+	return out
+
+
+static func _make_lock_chain(size: int = 96, col: Color = Color(0.82, 0.84, 0.90)) -> ImageTexture:
+	# v1.62 (A1-A5): KREUZ statt einer Diagonale.
+	# Zwei Diagonalen von Ecke zu Ecke, je 4 Glieder pro Arm. Das Schloss sitzt
+	# in der Kreuzmitte und deckt den Kreuzungspunkt. Gezeichnet wird in 192 px
+	# und danach auf die Kachelgroesse gerechnet (48/96/150) - Glieder und
+	# Schloss skalieren mit der Kachel.
+	const BASE := 192
+	const GLIEDER := 4
+	const MARGIN := 12.0
+	const R_LINK := 6.5
+	var edge := Color(0.05, 0.05, 0.07, 0.92)
+	var link := Color(col.r, col.g, col.b, 0.90)     # halbtransparent -> Item bleibt lesbar (A3)
+	var mid := float(BASE) * 0.5
+	var img := _new_img(BASE, BASE)
+	var ecken := [Vector2(MARGIN, MARGIN), Vector2(BASE - MARGIN, MARGIN),
+		Vector2(BASE - MARGIN, BASE - MARGIN), Vector2(MARGIN, BASE - MARGIN)]
+	var t_gl := [0.060, 0.250, 0.440, 0.620]
+	for e in ecken:
+		var a: Vector2 = e
+		for i in range(GLIEDER):
+			var p: Vector2 = a.lerp(Vector2(mid, mid), float(t_gl[i]))
+			_ring(img, p.x, p.y, R_LINK, 3.0, edge)
+			_ring(img, p.x, p.y, R_LINK, 2.0, link)
+	# --- Schloss auf eigener Ebene (Buegel, Koerper, Schluesselloch) ---
+	var lock := _new_img(BASE, BASE)
+	_ring(lock, mid, 88.0, 15.0, 6.0, edge)
+	_ring(lock, mid, 88.0, 15.0, 3.0, Color(0.88, 0.90, 0.96, 0.98))
+	_rect(lock, int(mid) - 25, 92, 50, 40, edge)
+	_rect(lock, int(mid) - 22, 95, 44, 34, Color(0.98, 0.80, 0.22, 0.99))
+	_rect(lock, int(mid) - 22, 95, 44, 5, Color(1.0, 0.92, 0.55, 0.99))
+	_disc(lock, mid, 110.0, 6.0, Color(0.12, 0.10, 0.08, 0.99))
+	_rect(lock, int(mid) - 2, 110, 5, 12, Color(0.12, 0.10, 0.08, 0.99))
+	# --- A2: Schloss in die Bildmitte schieben, dann MESSEN ---
+	# Verschoben wird in der ZIELGROESSE (1-px-Schritte), nicht im 192er-Raster -
+	# damit bleibt der Rest-Fehler bei einem halben Pixel (Raster-Grenze bei
+	# ungerader BBox-Breite), statt sich auf 1 px aufzusummieren.
+	var chain_final: Image = img
+	var lock_final: Image = lock
+	if size != BASE:
+		chain_final = img.duplicate()
+		chain_final.resize(size, size, Image.INTERPOLATE_CUBIC)
+		lock_final = lock.duplicate()
+		lock_final.resize(size, size, Image.INTERPOLATE_CUBIC)
+	var versatz := Vector2i.ZERO
+	var fertig: Image = chain_final.duplicate()
+	var lb: Rect2i = _alpha_bbox(lock_final)
+	for _i in range(4):
+		var lock_shift: Image = _lock_verschoben(lock_final, size, versatz)
+		fertig = chain_final.duplicate()
+		fertig.blend_rect(lock_shift, Rect2i(0, 0, size, size), Vector2i.ZERO)
+		lb = _alpha_bbox(lock_shift)
+		var lcx: float = float(lb.position.x) + float(lb.size.x) * 0.5
+		var lcy: float = float(lb.position.y) + float(lb.size.y) * 0.5
+		var dx: float = float(size) * 0.5 - lcx
+		var dy: float = float(size) * 0.5 - lcy
+		if absf(dx) <= 0.5 and absf(dy) <= 0.5:
+			break
+		versatz += Vector2i(int(round(dx)), int(round(dy)))
+	# --- Belege aus dem FERTIGEN Bild (A1/A2/A3/A5) ---
+	var km: Dictionary = _kreuz_messung(fertig, lb)
+	var dk: Dictionary = _alpha_deckung(fertig)
+	var lcx2: float = float(lb.position.x) + float(lb.size.x) * 0.5
+	var lcy2: float = float(lb.position.y) + float(lb.size.y) * 0.5
+	var abw: float = Vector2(lcx2 - float(size) * 0.5, lcy2 - float(size) * 0.5).length()
+	print("[TEX][LOCK] px=%d kette=%d kreuz=%s glieder_je_arm=%d schloss_mitte=(%.1f,%.1f) abweichung=%.1fpx mitte_ok=%s deckung=%.1f%% hart=%.1f%% rand=%d schloss_breite=%.0f" % [
+		size, int(km["kette"]), str(bool(km["kreuz"])), int(km["glieder_je_arm"]),
+		lcx2, lcy2, abw, str(abw <= 0.5), float(dk["eff"]), float(dk["hart"]), int(dk["rand"]), float(lb.size.x)])
+	return ImageTexture.create_from_image(fertig)
 
 
 static func _make_shoot_button() -> ImageTexture:

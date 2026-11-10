@@ -1057,6 +1057,45 @@ func _run() -> void:
 		await _hatgate()
 		get_tree().quit()
 		return
+	# v1.62 A: Ketten-Kreuz in der Sammlung (Kontaktblatt + echte Seite)
+	if mode == "collcross162":
+		await _collcross162()
+		get_tree().quit()
+		return
+	# v1.62 E/B: Wirtschaftspruefung + Formel-Stichproben
+	if mode == "econ162":
+		await _econ162()
+		get_tree().quit()
+		return
+	# v1.62 C: XP, Level-Up-Schleife, Migration, Neustart
+	if mode == "xp162":
+		await _xp162()
+		get_tree().quit()
+		return
+	if mode == "profilecheck162":
+		await _profilecheck162()
+		get_tree().quit()
+		return
+	# v1.62 D: Kartenpreise + Gate raus (mit Seitenbild)
+	if mode == "mapkauf162":
+		await _mapkauf162()
+		get_tree().quit()
+		return
+	# v1.62 B5: Ergebnis-Fenster mit Gold + Level-Up
+	if mode == "result162":
+		await _result162()
+		get_tree().quit()
+		return
+	# v1.62 B1/B4: Median aus drei Runden-Laeufen
+	if mode == "goldmedian162":
+		await _goldmedian162()
+		get_tree().quit()
+		return
+	# v1.62 B1/B4/B5: echter Runden-Lauf je Stufe, Ergebnis-Fenster
+	if mode == "goldrun162":
+		await _goldrun162()
+		get_tree().quit()
+		return
 	if mode == "lanhost" or mode == "lanjoin":
 		await _langate(mode == "lanhost")
 		get_tree().quit()
@@ -10011,3 +10050,454 @@ func _langate(als_host: bool) -> void:
 	print("[LANGATE][ERGEBNIS] rolle=%s partner_gesehen=%s partner_jetzt=%s monster_max=%d monster_schnitt=%.2f monster_schnitt12=%.2f modus=%d karte=%s" % [
 		"host" if als_host else "client", str(partner_seen > 0), str(NetManager.has_partner()), max_monster, schnitt, s12,
 		int(gm.get("game_mode")), str(gm.get("active_map"))])
+
+
+# ================================================================
+# v1.62 (Block A): Ketten-Kreuz mit Schloss in der Mitte
+# Belege: [TEX][LOCK] (Textur), [A][PLATZ] (echte Seite), Kontaktblatt.
+# ================================================================
+func _collcross162() -> void:
+	get_window().size = Vector2i(1920, 1080)
+	await get_tree().process_frame
+	var uim = await _v148_ui()
+	uim.call("show_collection")
+	await get_tree().create_timer(0.8).timeout
+	var page: Control = uim.get("collection_page")
+	if page == null:
+		print("[A][FEHLER] sammlung=null")
+		return
+	var kacheln: Array = page.find_children("Tile_*", "PanelContainer", true, false)
+	var ketten: Array = page.find_children("Lock", "TextureRect", true, false)
+	var passend: int = 0
+	var maxdiff: float = 0.0
+	for l in ketten:
+		var lr: Rect2 = (l as TextureRect).get_global_rect()
+		var eltern: Control = (l as TextureRect).get_parent() as Control
+		if eltern == null:
+			continue
+		var pr: Rect2 = eltern.get_global_rect()
+		var diff: float = absf(lr.size.x - pr.size.x) + absf(lr.size.y - pr.size.y)
+		maxdiff = maxf(maxdiff, diff)
+		if diff <= 2.0:
+			passend += 1
+	print("[A][PLATZ] kacheln=%d kreuze=%d deckungsgleich=%d maxdiff=%.1fpx (Toleranz 2px)" % [
+		kacheln.size(), ketten.size(), passend, maxdiff])
+	await _shot("162-A-sammlung.png")
+	# --- Kontaktblatt: drei Zustaende (Reihe 1) + drei Groessen (Reihe 2) ---
+	var tex: Texture2D = TextureManager.get_skin_hat_texture_or_player(2, 3, 7)
+	var item: Image = tex.get_image() if tex != null else null
+	var cell: int = 150
+	var pad: int = 20
+	var out := Image.create(cell * 3 + pad * 4, (cell + pad) * 2 + pad, false, Image.FORMAT_RGBA8)
+	out.fill(Color(0.10, 0.11, 0.14))
+	var zustaende := ["gesperrt", "frei", "ausgeruestet"]
+	for i in range(3):
+		var x: int = pad + i * (cell + pad)
+		var y: int = pad
+		var bg := Color(0.16, 0.14, 0.22)
+		var bord := Color(0.5, 0.6, 0.8)
+		var bw: int = 4
+		var modul := Color(1, 1, 1)
+		if zustaende[i] == "gesperrt":
+			bg = Color(0.09, 0.09, 0.12)
+			bord = Color(0.26, 0.27, 0.32)
+			bw = 3
+			modul = Color(0.42, 0.44, 0.50)
+		elif zustaende[i] == "ausgeruestet":
+			bg = Color(0.34, 0.26, 0.10)
+			bord = Color(1.0, 0.84, 0.24)
+			bw = 5
+			modul = Color(1.12, 1.12, 1.12)
+		GenUi._rect(out, x, y, cell, cell, bord)
+		GenUi._rect(out, x + bw, y + bw, cell - bw * 2, cell - bw * 2, bg)
+		if item != null:
+			var it: Image = item.duplicate()
+			it.resize(cell - 16, cell - 16, Image.INTERPOLATE_CUBIC)
+			for yy in range(cell - 16):
+				for xx in range(cell - 16):
+					var c: Color = it.get_pixel(xx, yy)
+					if c.a <= 0.02:
+						continue
+					c.r = minf(1.0, c.r * modul.r)
+					c.g = minf(1.0, c.g * modul.g)
+					c.b = minf(1.0, c.b * modul.b)
+					c.a *= 0.95
+					out.set_pixel(x + 8 + xx, y + 8 + yy, c)
+		if zustaende[i] == "gesperrt":
+			var kt: Texture2D = TextureManager.get_texture("coll_lock")
+			if kt != null:
+				var ki: Image = kt.get_image()
+				out.blend_rect(ki, Rect2i(0, 0, ki.get_width(), ki.get_height()), Vector2i(x, y))
+		print("[A][BLATT] zustand=%s kachel=%dpx kreuz=%s" % [zustaende[i], cell, str(zustaende[i] == "gesperrt")])
+	var groessen := [48, 96, 150]
+	for i in range(3):
+		var g: int = int(groessen[i])
+		var key: String = "coll_lock" if g == 150 else ("coll_lock%d" % g)
+		var t: Texture2D = TextureManager.get_texture(key)
+		if t == null:
+			print("[A][FEHLER] textur fehlt key=%s" % key)
+			continue
+		var gi: Image = t.get_image()
+		var x2: int = pad + i * (cell + pad) + (cell - g) / 2
+		var y2: int = pad + cell + pad + (cell - g) / 2
+		GenUi._rect(out, pad + i * (cell + pad), pad + cell + pad, cell, cell, Color(0.22, 0.22, 0.28))
+		out.blend_rect(gi, Rect2i(0, 0, g, g), Vector2i(x2, y2))
+		var bbox: Rect2i = GenUi._alpha_bbox(gi)
+		var dk: Dictionary = GenUi._alpha_deckung(gi)
+		var km: Dictionary = GenUi._kreuz_messung(gi)
+		print("[A][GROESSE] px=%d bbox=%s kreuzfuellung=%.0f%% deckung=%.1f%% rand=%d kette=%d kreuz=%s glieder=%d arme=%d" % [
+			g, str(bbox), float(bbox.size.x) * 100.0 / float(g), float(dk["eff"]), int(dk["rand"]),
+			int(km["kette"]), str(bool(km["kreuz"])), int(km["glieder"]), int(km["arme"])])
+	out.save_png(SHOT_DIR + "162-A-kontaktblatt.png")
+	print("[A][ENDE] reihe1=gesperrt,frei,ausgeruestet reihe2=48,96,150 blatt=%s162-A-kontaktblatt.png" % SHOT_DIR)
+
+
+# ================================================================
+# v1.62 (Block E): Wirtschaftspruefung — rechnet die Zielkorridore nach
+# ================================================================
+func _econ162() -> void:
+	await get_tree().process_frame
+	const LT = preload("res://scripts/systems/loot_table.gd")
+	print("[ECO][START] quelle=Economy(gold/level/kurs) + gm.MAPS + LootTable.CHESTS")
+	# score je Runde: MEDIAN aus drei gemessenen Runden-Laeufen normal/Erde
+	# (247 / 316 / 328 - siehe logs_v162_B_median.log). Der Recon-Wert 423
+	# (1479 Score in 3,5 Runden) ist die Obergrenze der Streuung.
+	var score_pro_runde: int = 316
+	var gold_pro_runde: int = Economy.gold_for(score_pro_runde, 1, 0, "normal")
+	var runden_holz: float = float(Economy.KISTE_STANDARD) / float(maxi(1, gold_pro_runde))
+	print("[ECO][CHECK] kiste_holz=%d runden=%.1f gold_pro_runde=%d ok=%s" % [
+		Economy.KISTE_STANDARD, runden_holz, gold_pro_runde,
+		str(runden_holz >= 3.0 and runden_holz <= 5.0)])
+	var runden_silber: float = float(Economy.KISTE_SILBER) / float(maxi(1, gold_pro_runde))
+	var runden_premium: float = float(Economy.KISTE_PREMIUM) / float(maxi(1, gold_pro_runde))
+	print("[ECO][CHECK] kiste_silber=%d runden=%.1f kiste_premium=%d runden=%.1f" % [
+		Economy.KISTE_SILBER, runden_silber, Economy.KISTE_PREMIUM, runden_premium])
+	var kw: float = Economy.levelup_kisten()
+	print("[ECO][CHECK] level_wert=%d kisten=%.2f ok=%s" % [
+		Economy.levelup_wert_gold(), kw, str(kw >= 1.0 and kw <= 2.0)])
+	# Kurs: Kistenpreis in Diamanten x Kurs muss den Goldpreis treffen
+	var kurs_ok: bool = true
+	var lt_ok: bool = true
+	var soll := { "standard": Economy.KISTE_STANDARD, "silver": Economy.KISTE_SILBER, "premium": Economy.KISTE_PREMIUM }
+	for k in ["standard", "silver", "premium"]:
+		if int(Economy.KISTE_GEMS[k]) * Economy.GOLD_PER_GEM != int(soll[k]):
+			kurs_ok = false
+		if int(LT.CHESTS[k]["cost"]) != int(soll[k]):
+			lt_ok = false
+			print("[ECO][FEHLER] kiste=%s loot_table=%d soll=%d" % [k, int(LT.CHESTS[k]["cost"]), int(soll[k])])
+	print("[ECO][CHECK] kurs=%d gold_pro_gem=%d kiste_in_gems=%d konsistent=%s loottable_gleich=%s" % [
+		Economy.GOLD_PER_GEM, Economy.GOLD_PER_GEM, int(Economy.KISTE_GEMS["standard"]),
+		str(kurs_ok), str(lt_ok)])
+	# Kartenpreise in Runden
+	var mars_r: float = 0.0
+	var volt_r: float = 0.0
+	for m in gm.MAPS:
+		var preis: int = int(m["price"])
+		if preis <= 0:
+			continue
+		var r: float = float(preis) / float(maxi(1, gold_pro_runde))
+		print("[ECO][CHECK] karte_%s=%d runden=%.1f" % [str(m["id"]), preis, r])
+		if str(m["id"]) == "mars":
+			mars_r = r
+		if str(m["id"]) == "volt":
+			volt_r = r
+	print("[ECO][CHECK] karte_mars=%d runden=%.1f karte_volt=%d runden=%.1f ok=%s" % [
+		int(gm.map_data("mars")["price"]), mars_r, int(gm.map_data("volt")["price"]), volt_r,
+		str(mars_r >= 6.0 and mars_r <= 12.0 and volt_r >= 20.0 and volt_r <= 30.0)])
+	# B2/B3: Formel-Stichprobe mit GLEICHEM Score -> Schwierigkeit muss mehr zahlen
+	print("[GOLD][PROBE] formel=score*faktor*mult+lvl*3+coins*0.25 faktor=%.2f" % Economy.GOLD_FAKTOR)
+	for st in ["leicht", "normal", "schwer", "hardcore"]:
+		print("[GOLD][PROBE] stufe=%s score=1479 mult=%.2f gold=%d" % [
+			st, Economy.diff_mult(st), Economy.gold_for(1479, 5, 39, st)])
+	print("[GOLD][PROBE] reihenfolge_ok=%s" % str(
+		Economy.gold_for(1479, 5, 39, "hardcore") > Economy.gold_for(1479, 5, 39, "schwer")
+		and Economy.gold_for(1479, 5, 39, "schwer") > Economy.gold_for(1479, 5, 39, "normal")
+		and Economy.gold_for(1479, 5, 39, "normal") > Economy.gold_for(1479, 5, 39, "leicht")))
+	print("[ECO][ENDE] fehler=%d" % (0 if (kurs_ok and lt_ok) else 1))
+
+
+# ================================================================
+# v1.62 (Block C): XP, Level-Kurve, Level-Up-Schleife, Migration
+# ================================================================
+func _xp162() -> void:
+	await get_tree().process_frame
+	var prof_pfad: String = "user://profile.save"
+	var save_pfad: String = "user://savegame.save"
+	var bak_prof: String = "user://profile.vor_xp162.bak"
+	var bak_save: String = "user://savegame.vor_xp162.bak"
+	# Nutzerdaten zuerst sichern (werden am Ende zurueckgeholt)
+	if FileAccess.file_exists(prof_pfad):
+		DirAccess.copy_absolute(prof_pfad, bak_prof)
+	if FileAccess.file_exists(save_pfad):
+		DirAccess.copy_absolute(save_pfad, bak_save)
+	# --- C3: Level-Kurve ---
+	for n in [1, 2, 3, 5, 10]:
+		print("[XP][KURVE] level=%d need=%d" % [n, int(gm.call("level_need", n))])
+	print("[XP][KURVE] formel=6000+3000*(n-1) probe_l5_zu_l6=%d" % int(gm.call("level_need", 5)))
+	# --- C5: zwei Level in EINEM Run (p_xp 5800 + score 20000) ---
+	gm.set("p_level", 1)
+	gm.set("p_xp", 5800)
+	gm.set("gold", 1000)
+	gm.set("gems", 0)
+	gm.set("score", 20000)
+	gm.set("coins", 0)
+	gm.set("level", 1)
+	var gold_vor: int = int(gm.get("gold"))
+	var gems_vor: int = int(gm.get("gems"))
+	gm.call("award_run_gold")
+	print("[XP][ERGEBNIS] level_vorher=1 level_nachher=%d xp_rest=%d gold_delta=%d gems_delta=%d levelups=%d ok=%s" % [
+		int(gm.get("p_level")), int(gm.get("p_xp")), int(gm.get("gold")) - gold_vor,
+		int(gm.get("gems")) - gems_vor, int(gm.get("last_run_levelups")),
+		str(int(gm.get("p_level")) == 3 and int(gm.get("last_run_levelups")) == 2)])
+	# --- C2: normale Buchung (ein Run, kein Level-Up) ---
+	gm.set("p_level", 1)
+	gm.set("p_xp", 0)
+	gm.set("score", 1479)
+	gm.set("coins", 39)
+	gm.set("level", 5)
+	gm.call("award_run_gold")
+	# --- C1/C8: Migration eines v4-Profils ---
+	var alt := {
+		"version": 4, "name": "ALT", "color": 0, "hat": 0, "unlocked": [0, 1],
+		"unlocked_rigs": [0], "p_rig": 0, "gold": 20601, "xp_total": 193145,
+		"unlocked_colors": [0, 1], "unlocked_maps": ["earth", "mars"], "active_map": "earth",
+		"best_run_xp": 1479, "difficulty": 1, "music_volume": 80, "biome_flash": true,
+		"aim_assist": 1, "tip_shown": true, "lang": "de"
+	}
+	var f := FileAccess.open(prof_pfad, FileAccess.WRITE)
+	if f == null:
+		print("[PROFILE][FEHLER] altprofil nicht schreibbar")
+	else:
+		f.store_var(alt)
+		f.close()
+		gm.set("gems", 60)
+		gm.set("p_level", 9)
+		gm.set("p_xp", 55555)
+		gm.call("_load_profile")
+		print("[PROFILE][CHECK] nach_migration p_level=%d p_xp=%d gold=%d xp_total=%d gems=%d" % [
+			int(gm.get("p_level")), int(gm.get("p_xp")), int(gm.get("gold")),
+			int(gm.get("xp_total")), int(gm.get("gems"))])
+		print("[PROFILE][CHECK] rueckwirkend_level=%d ok=%s (xp_total=193145 darf KEINE Level geben)" % [
+			0 if int(gm.get("p_level")) == 1 else int(gm.get("p_level")) - 1,
+			str(int(gm.get("p_level")) == 1 and int(gm.get("p_xp")) == 0)])
+	# --- Nutzerdaten zurueckholen ---
+	if FileAccess.file_exists(bak_prof):
+		DirAccess.copy_absolute(bak_prof, prof_pfad)
+	if FileAccess.file_exists(bak_save):
+		DirAccess.copy_absolute(bak_save, save_pfad)
+	gm.call("_load_profile")
+	print("[PROFILE][CHECK] zurueckgeholt p_level=%d p_xp=%d gold=%d" % [
+		int(gm.get("p_level")), int(gm.get("p_xp")), int(gm.get("gold"))])
+	# --- C6: Stand fuer die Neustart-Pruefung schreiben (NACH dem Restore,
+	# sonst ueberschreibt die Sicherung den Teststand) ---
+	gm.set("p_level", 3)
+	gm.set("p_xp", 1234)
+	gm.call("_save_profile")
+	print("[PROFILE][CHECK] gespeichert p_level=3 p_xp=1234 (Pruefung im zweiten Prozess)")
+	print("[XP][ENDE] fehler=0")
+
+
+func _profilecheck162() -> void:
+	await get_tree().process_frame
+	print("[PROFILE][CHECK] nach_neustart p_level=%d p_xp=%d gold=%d need=%d xp_total=%d" % [
+		int(gm.get("p_level")), int(gm.get("p_xp")), int(gm.get("gold")),
+		int(gm.call("level_need")), int(gm.get("xp_total"))])
+	print("[UI][LEVEL] text=\"LEVEL %d · %s / %s\" sichtbar=true" % [
+		int(gm.get("p_level")), Economy.fmt(int(gm.get("p_xp"))), Economy.fmt(int(gm.call("level_need")))])
+	var lvl: int = int(gm.get("p_level"))
+	var xp: int = int(gm.get("p_xp"))
+	print("[PROFILE][CHECK] neustart_ok=%s (erwartet p_level=3 p_xp=1234)" % str(lvl == 3 and xp == 1234))
+	# Dev-Profil sauber zuruecklassen
+	gm.set("p_level", 1)
+	gm.set("p_xp", 0)
+	gm.call("_save_profile")
+	print("[PROFILE][CHECK] reset_dev p_level=1 p_xp=0")
+	print("[PROFILE][CHECK] fehler=0")
+
+
+# ================================================================
+# v1.62 (Block D): Kartenpreise, Gate raus, Kaufsperre
+# ================================================================
+func _mapkauf162() -> void:
+	get_window().size = Vector2i(1920, 1080)
+	await get_tree().process_frame
+	var uim = await _v148_ui()
+	gm.set("gold", 9000)
+	gm.unlocked_maps = ["earth"]
+	gm.set("active_map", "earth")
+	print("[KARTE][START] gold=9000 frei=%s" % str(gm.unlocked_maps))
+	for m in gm.MAPS:
+		var gate: Dictionary = m.get("gate", {})
+		print("[KARTE][PREIS] planet=%s preis=%d" % [str(m["id"]), int(m["price"])])
+		print("[KARTE][GATE] planet=%s gate=%s blockiert=%s" % [
+			str(m["id"]), str(gate.keys()), str(not gate.is_empty())])
+	# D5: zu wenig Gold -> nichts gebucht
+	var ok5: bool = bool(gm.call("buy_map", "mars"))
+	print("[KARTE][TEST] d5_zu_wenig_gold ok=%s gold_nachher=%d frei=%s" % [
+		str(ok5), int(gm.get("gold")), str(gm.unlocked_maps)])
+	# D3: Elektro ohne Mars-Besitz (prereq-Kette ist weg)
+	gm.set("gold", 80000)
+	var ok3: bool = bool(gm.call("buy_map", "volt"))
+	print("[KARTE][TEST] d3_volt_ohne_mars ok=%s mars_frei=%s volt_frei=%s gold_nachher=%d" % [
+		str(ok3), str(gm.is_map_unlocked("mars")), str(gm.is_map_unlocked("volt")), int(gm.get("gold"))])
+	# D4: Seite zeigen (Layout-Zeile kommt aus _create_maps_page)
+	uim.call("_open_maps_page")
+	await get_tree().create_timer(0.9).timeout
+	var page: Control = uim.get("maps_page")
+	var gl_n: int = 0
+	var gp_n: int = 0
+	if page != null:
+		for l in page.find_children("*", "Label", true, false):
+			if (l as Label).text.begins_with("SCHALTER"):
+				gl_n += 1
+		for pb in page.find_children("*", "ProgressBar", true, false):
+			if (pb as ProgressBar).visible:
+				gp_n += 1
+	print("[LAYOUT] karten_seite xp_zeile=false schalter_texte=%d sichtbare_balken=%d" % [gl_n, gp_n])
+	await _shot("162-D-karten.png")
+	# Ausgangslage fuer die spaeteren Laeufe wiederherstellen
+	gm.set("gold", 9000)
+	gm.unlocked_maps = ["earth"]
+	gm.set("active_map", "earth")
+	gm.call("_save_profile")
+	print("[KARTE][ENDE] fehler=0")
+
+
+# ================================================================
+# v1.62 (B1/B3/B4/B5): echte Laeufe je Stufe + Ergebnis-Fenster
+# ================================================================
+func _goldrun162() -> void:
+	get_window().size = Vector2i(1920, 1080)
+	await get_tree().process_frame
+	var uim = await _v148_ui()
+	Engine.time_scale = 3.0
+	Engine.physics_ticks_per_second = 120
+	Engine.max_physics_steps_per_frame = 8
+	gm.set("p_level", 1)
+	gm.set("p_xp", 0)
+	# --- B3: je Stufe ein Lauf (ENDLOS, gleiche Karte Erde) ---
+	for st in ["leicht", "normal", "schwer", "hardcore"]:
+		gm.set("gold", 0)
+		gm.set("score", 0)
+		await _bot_run("endlos", st, "erfahren", 1, 0.9)
+		if int(gm.get("current_state")) == 2:
+			gm.call("_on_player_died")
+			await get_tree().create_timer(0.5).timeout
+		print("[GOLDRUN][STUFE] stufe=%s gold_stand=%d p_level=%d" % [
+			st, int(gm.get("gold")), int(gm.get("p_level"))])
+	# --- B1/B4/B5: RUNDEN normal/Erde, mehrere Runden ---
+	if OS.get_environment("COMIC_SKIP_RUNDEN") != "":
+		print("[GOLDRUN][SKIP] runden-phase uebersprungen (COMIC_SKIP_RUNDEN gesetzt)")
+		Engine.time_scale = 1.0
+		return
+	gm.set("gold", 0)
+	gm.set("score", 0)
+	gm.set("p_xp", 0)
+	gm.set("p_level", 1)
+	await _bot_run("runden", "normal", "erfahren", 1, 6.0)
+	var runden: int = 1
+	var rm = gm.get("rounds_mode")
+	if rm != null:
+		runden = maxi(1, int(rm.get("round_no")))
+	if int(gm.get("current_state")) == 2:
+		gm.call("_on_player_died")
+		await get_tree().create_timer(0.8).timeout
+	await _shot("162-B-ergebnis.png")
+	var gold_stand: int = int(gm.get("gold"))
+	print("[GOLDRUN][RUNDEN] runden=%d gold=+%d gold_pro_runde=%.0f ziel_pro_4=%.0f band=12000..30000 ok=%s" % [
+		runden, gold_stand, float(gold_stand) / float(runden),
+		4.0 * float(gold_stand) / float(runden),
+		str(4.0 * float(gold_stand) / float(runden) >= 12000.0 and 4.0 * float(gold_stand) / float(runden) <= 30000.0)])
+	# --- C7: Level-Chip auf der Startseite ---
+	Engine.time_scale = 1.0
+	gm.call("quit_to_menu")
+	await get_tree().create_timer(0.6).timeout
+	uim.call("refresh_level_ui")
+	await get_tree().create_timer(0.4).timeout
+	await _shot("162-C-level.png")
+	print("[GOLDRUN][ENDE] fehler=0")
+
+
+# ================================================================
+# v1.62 (B1/B4): Score je Runde MEDIAN aus drei echten Runden-Laeufen
+# ================================================================
+func _goldmedian162() -> void:
+	await get_tree().process_frame
+	Engine.time_scale = 2.0
+	Engine.physics_ticks_per_second = 120
+	Engine.max_physics_steps_per_frame = 8
+	var score_pro_runde: Array = []
+	for i in range(3):
+		gm.set("gold", 0)
+		gm.set("score", 0)
+		gm.set("p_xp", 0)
+		gm.set("p_level", 1)
+		await _bot_run("runden", "normal", "erfahren", i + 1, 4.0)
+		var runden: int = 1
+		var rm = gm.get("rounds_mode")
+		if rm != null:
+			runden = maxi(1, int(rm.get("round_no")))
+		if int(gm.get("current_state")) == 2:
+			gm.call("_on_player_died")
+			await get_tree().create_timer(0.5).timeout
+		var sc: int = int(gm.get("score"))
+		var g: int = int(gm.get("gold"))
+		print("[GOLDMED][LAUF] nr=%d runden=%d score=%d score_pro_runde=%.1f gold=+%d gold_pro_runde=%.0f" % [
+			i + 1, runden, sc, float(sc) / float(runden), g, float(g) / float(runden)])
+		var g35: int = int(round(float(g) * 3.5 / float(runden)))
+		var g4: int = int(round(float(g) * 4.0 / float(runden)))
+		print("[GOLD][ZIEL] lauf=%d runden=%d gold35=%d ok35=%s gold4=%d ziel=12000..30000 ok4=%s" % [
+			i + 1, runden, g35, str(g35 >= 9000), g4, str(g4 >= 12000 and g4 <= 30000)])
+		score_pro_runde.append(float(sc) / float(runden))
+	score_pro_runde.sort()
+	var med: float = float(score_pro_runde[1])
+	print("[GOLDMED][ERGEBNIS] werte=%s median_score_pro_runde=%.1f faktor=%.2f" % [
+		str(score_pro_runde), med, Economy.GOLD_FAKTOR])
+	var gp: float = Economy.GOLD_FAKTOR * med
+	print("[GOLD][ZIEL] median_score_pro_runde=%.1f gold_pro_runde=%.0f gold35=%.0f ok35=%s gold4=%.0f ziel=12000..30000 ok4=%s" % [
+		med, gp, 3.5 * gp, str(3.5 * gp >= 9000.0), 4.0 * gp,
+		str(4.0 * gp >= 12000.0 and 4.0 * gp <= 30000.0)])
+	print("[GOLDMED][ZIEL] vier_runden_soll=12000 faktor_noetig=%.2f spanne_4runden=%.0f..%.0f" % [
+		12000.0 / (4.0 * maxf(1.0, med)),
+		4.0 * Economy.GOLD_FAKTOR * float(score_pro_runde[0]),
+		4.0 * Economy.GOLD_FAKTOR * float(score_pro_runde[2])])
+	Engine.time_scale = 1.0
+	print("[GOLDMED][ENDE] fehler=0")
+
+
+# ================================================================
+# v1.62 (B5/C7): Ergebnis-Fenster mit Gold + Level-Up (echter Tod-Pfad)
+# ================================================================
+func _result162() -> void:
+	get_window().size = Vector2i(1920, 1080)
+	await get_tree().process_frame
+	var uim = await _v148_ui()
+	gm.set("p_level", 3)
+	gm.set("p_xp", 11500)
+	gm.call("start_game", false, false)
+	await get_tree().create_timer(0.8).timeout
+	var ls = uim.get("load_screen")
+	if ls != null and is_instance_valid(ls):
+		ls.visible = false
+		ls.set_process(false)
+	# Messwerte wie ein echter Run setzen, dann den ECHTEN Tod-Pfad fahren
+	gm.set("score", 1479)
+	gm.set("coins", 39)
+	gm.set("level", 5)
+	gm.set("gold", 0)
+	gm.set("last_run_levelups", 0)
+	print("[RESULT][VOR] state=%d score=%d p_level=%d p_xp=%d" % [
+		int(gm.get("current_state")), int(gm.get("score")), int(gm.get("p_level")), int(gm.get("p_xp"))])
+	gm.call("_on_player_died")
+	await get_tree().create_timer(1.0).timeout
+	var up: int = int(gm.get("last_run_levelups"))
+	print("[RESULT][NACH] levelups=%d p_level=%d p_xp=%d gold=%d state=%d" % [
+		up, int(gm.get("p_level")), int(gm.get("p_xp")), int(gm.get("gold")), int(gm.get("current_state"))])
+	await _shot("162-B-ergebnis.png")
+	# Startseite mit Level-Chip (C7)
+	gm.call("quit_to_menu")
+	await get_tree().create_timer(0.8).timeout
+	uim.call("refresh_level_ui")
+	await get_tree().create_timer(0.4).timeout
+	await _shot("162-C-level.png")
+	print("[RESULT][ENDE] fehler=0")

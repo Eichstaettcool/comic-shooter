@@ -670,27 +670,32 @@ var _partner_pos_fresh: float = 0.0
 var gold: int = 0
 var chests_since_rare: int = 0          # Runde 36: Pity (10 Kisten ohne Rare -> Rare garantiert)
 var xp_total: int = 0
+# v1.62 (C1): Account-XP und Spieler-Level (nicht zu verwechseln mit `level`,
+# der Upgrade-Stufe INNERHALB eines Runs).
+var p_xp: int = 0
+var p_level: int = 1
 var unlocked_colors: Array = [0, 1]        # Blau + Rot frei
 var unlocked_maps: Array = ["earth"]
 var active_map: String = "earth"
-const GOLD_PER_SCORE := 12
+# v1.62 (B2): Die Gold-Formel steht in scripts/core/economy.gd (EINE Stelle).
+const GOLD_PER_SCORE := 12                 # Alt-Wert, nur noch fuer Logs/Referenz
 
 const MAPS := [
 	{ "id": "earth", "name": "ERDE", "biome": "meadow", "desc": "Die ganze Reise: Wiese, Wueste, Eisfeld, Lavahoelle in einem Run", "price": 0,
 	  "icon": "map_meadow", "progressive": true, "pool": [], "gate": {},
 	  "speed": 1.0, "damage": 1.0 },
 	{ "id": "mars", "name": "MARS", "biome": "mars", "desc": "Roter Sand, Mars-Maennchen und Rover. Alles rutscht — Drift-Physik!",
-	  "price": 6000, "icon": "map_mars", "progressive": false, "pool": [11, 11, 15, 15, 12, 12, 16, 16, 32],
+	  "price": 25000, "icon": "map_mars", "progressive": false, "pool": [11, 11, 15, 15, 12, 12, 16, 16, 32],
 	  "speed": 1.05, "damage": 1.0, "drift": 0.20,
-	  "gate": { "type": "xp", "need": 2500, "prereq": "" } },
+	  "gate": {} },
 	{ "id": "jungle", "name": "JUNGLE-PLANET", "biome": "jungle", "desc": "Dichter Dschungel, Robo-Affen werfen Bananen, Riesenblumen spucken Sporen",
-	  "price": 12000, "icon": "map_jungle", "progressive": false, "pool": [13, 13, 17, 17, 18, 14, 14, 31],
+	  "price": 50000, "icon": "map_jungle", "progressive": false, "pool": [13, 13, 17, 17, 18, 14, 14, 31],
 	  "speed": 1.0, "damage": 1.15, "vegetation": 2.1,
-	  "gate": { "type": "xp", "need": 3500, "prereq": "mars" } },
+	  "gate": {} },
 	{ "id": "volt", "name": "ELEKTRO-WELT", "biome": "volt", "desc": "Sturmland aus Stahl und Strom: Teslaspulen, Kapazitaeten, Schrottroboter",
-	  "price": 20000, "icon": "map_volt", "progressive": false, "pool": [25, 25, 26, 26, 27, 29, 29, 33],
+	  "price": 75000, "icon": "map_volt", "progressive": false, "pool": [25, 25, 26, 26, 27, 29, 29, 33],
 	  "speed": 1.08, "damage": 1.25, "vegetation": 1.05,
-	  "gate": { "type": "xp", "need": 5000, "prereq": "jungle" } }
+	  "gate": {} }
 ]
 
 # Runde 42: NUR NOCH 3 KISTEN.
@@ -708,13 +713,13 @@ const CHEST_RARITY_BONUS := {
 }
 
 const CHESTS := [
-	{ "id": "wood", "name": "HOLZKISTE", "price": 60, "icon": "chest_wood", "fallback": 20, "items": 1,
+	{ "id": "wood", "name": "HOLZKISTE", "price": 12000, "icon": "chest_wood", "fallback": 20, "items": 1,
 	  "mix": { "common": 78, "rare": 20, "epic": 2 },
 	  "pool": [ ["gold", 62], ["gems", 38] ] },
-	{ "id": "silver", "name": "SILBERKISTE", "price": 150, "icon": "chest_silver", "fallback": 60, "items": 1,
+	{ "id": "silver", "name": "SILBERKISTE", "price": 30000, "icon": "chest_silver", "fallback": 60, "items": 1,
 	  "mix": { "common": 40, "rare": 48, "epic": 12 },
 	  "pool": [ ["gold", 70], ["gems", 30] ] },
-	{ "id": "gold", "name": "GOLDKISTE", "price": 320, "icon": "chest_gold", "fallback": 150, "items": 2,
+	{ "id": "gold", "name": "GOLDKISTE", "price": 64000, "icon": "chest_gold", "fallback": 150, "items": 2,
 	  "mix": { "common": 14, "rare": 46, "epic": 40 },
 	  "pool": [ ["gold", 78], ["gems", 22] ] },
 ]
@@ -777,18 +782,29 @@ func set_active_map(mid: String) -> void:
 func buy_map(mid: String) -> bool:
 	var d := map_data(mid)
 	var price := int(d.get("price", 600))
-	if price <= 0 or is_map_unlocked(mid) or gold < price:
+	var gate: Dictionary = d.get("gate", {})
+	# v1.62 (D2/D3): kein XP-Schalter, keine prereq-Kette - nur Gold.
+	print("[KARTE][PREIS] planet=%s preis=%d" % [mid, price])
+	print("[KARTE][GATE] planet=%s gate=%s blockiert=%s" % [mid, str(gate.keys()), str(not gate.is_empty())])
+	if price <= 0 or is_map_unlocked(mid):
+		print("[KARTE][KAUF] planet=%s preis=%d bereits_frei=%s ok=false" % [mid, price, str(is_map_unlocked(mid))])
 		return false
+	if gold < price:
+		print("[KARTE][KAUF] planet=%s preis=%d gold=%d ok=false grund=zu_wenig_gold gold_nachher=%d" % [
+			mid, price, gold, gold])
+		return false
+	var gold_vor: int = gold
 	gold -= price
 	_unlock_map(mid)
 	# v1.44 (K2): Kartenkauf schaltet NUR die Startjahreszeit frei.
 	if not season_unlocks.has(mid):
 		season_unlocks[mid] = ["spring"]
 	var frei: Array = season_unlocks[mid]
-	print("[KARTE][KAUF] planet=%s karte=%d frei=%s gesperrt=%d gold=%d" % [
-		mid, price, str(frei), 3 - (frei.size() - 1), gold])
+	print("[KARTE][KAUF] planet=%s frei=true preis=%d gold_vorher=%d gold_nachher=%d saison=%s" % [
+		mid, price, gold_vor, gold, str(frei)])
 	_save_profile()
 	ui_manager.show_banner("KARTE FREIGESCHALTET: " + str(d["name"]), Color(0.55, 0.95, 1.0))
+	ui_manager.refresh_level_ui()
 	return true
 
 func _unlock_map(mid: String) -> bool:
@@ -807,19 +823,60 @@ func is_color_unlocked(i: int) -> bool:
 	return unlocked_colors.has(i)
 
 # ---------------- Gold ----------------
+var last_run_levelups: int = 0      # v1.62: Level-Ups des letzten Runs (Anzeige)
+
+func gold_diff_name() -> String:
+	# v1.62 (B3): Welche Stufe zahlt fuer das Account-Gold?
+	if game_mode == 2:
+		# RUNDEN kennt leicht|normal|hart - hart ist die schwerste Stufe.
+		match round_difficulty:
+			"leicht":
+				return "leicht"
+			"hart":
+				return "hardcore"
+			_:
+				return "normal"
+	var i: int = clampi(difficulty, 0, Balance.STUFEN.size() - 1)
+	return str(Balance.STUFEN[i])
+
+
+func level_need(n: int = 0) -> int:
+	# v1.62 (C3): need(n) = 6000 + 3000*(n-1); ohne Argument das aktuelle Level.
+	var lvl: int = p_level if n <= 0 else n
+	return Economy.level_need(lvl)
+
+
 func award_run_gold() -> int:
+	# v1.62 (B1-B3, C2-C5): Gold + XP + Level-Ups an EINER Stelle.
 	var lvl: int = maxi(1, level)
-	var g := int(score / GOLD_PER_SCORE) + lvl * 3 + int(float(coins) * 0.25)
-	if g < 0:
-		g = 0
+	var stufe: String = gold_diff_name()
+	var mult: float = Economy.diff_mult(stufe)
+	var g: int = Economy.gold_for(score, lvl, coins, stufe)
 	gold += g
 	xp_total += score
-	# v1.62 (Recon): Auszahlung sichtbar machen - Grundlage der Wirtschafts-Spec.
-	print("[GOLD][RUN] score=%d lvl=%d coins=%d gold=+%d stand=%d xp_total=%d" % [
-		score, lvl, coins, g, gold, xp_total])
+	print("[GOLD][FORMEL] faktor=%.2f diff=%s mult=%.2f" % [Economy.GOLD_FAKTOR, stufe, mult])
+	print("[GOLD][RUN] score=%d lvl=%d coins=%d stufe=%s mult=%.2f gold=+%d stand=%d xp_total=%d faktor=%.1f" % [
+		score, lvl, coins, stufe, mult, g, gold, xp_total, float(g) / maxf(1.0, float(score))])
+	# --- XP auf das KONTO (C2): Buchen, dann Level-Up-Schleife (C5) ---
+	p_xp += score
+	print("[XP][RUN] score=%d p_xp=%d level=%d naechste=%d" % [score, p_xp, p_level, level_need()])
+	var ups: int = 0
+	while p_xp >= level_need():
+		p_xp -= level_need()
+		p_level += 1
+		ups += 1
+		gold += Economy.LEVELUP_GOLD
+		gems += Economy.LEVELUP_GEMS
+		print("[XP][LEVELUP] level=%d gold=+%d gems=+%d wert=%d kisten=%.2f stand_gold=%d stand_gems=%d" % [
+			p_level, Economy.LEVELUP_GOLD, Economy.LEVELUP_GEMS, Economy.levelup_wert_gold(),
+			Economy.levelup_kisten(), gold, gems])
+	last_run_levelups = ups
+	if ups > 0:
+		print("[XP][ENDE] levelups=%d p_level=%d p_xp=%d ziel=%d" % [ups, p_level, p_xp, level_need()])
 	_save_profile()
 	ui_manager.set_start_gold(gold)
-	return g
+	ui_manager.refresh_level_ui()
+	return g + ups * Economy.LEVELUP_GOLD
 
 
 # ---------------- Kisten ----------------
@@ -1286,8 +1343,8 @@ func _load_profile() -> void: _prof_p()._load_profile()
 const SlotMachine = preload("res://scripts/slot_machine.gd")
 
 # B5: einzige Versionsquelle fuer Menue, Log und Export-Preset
-const APP_VERSION := "1.61"
-const APP_BUILD := 61
+const APP_VERSION := "1.62"
+const APP_BUILD := 62
 # v1.43 (S6.5): Laufzeit-Messung fuers Geraet
 var _perf_lauf_s: float = 0.0
 var _perf_tick: float = 0.0
@@ -2143,6 +2200,7 @@ func _setup_initial_state():
 	ui_manager.show_start_screen()
 	ui_manager.set_start_score(high_score)
 	ui_manager.set_start_gold(gold)
+	ui_manager.refresh_level_ui()
 	ui_manager.set_mode_label(game_mode)
 
 func start_game_deferred() -> void:
@@ -4788,8 +4846,10 @@ func _save_high_score():
 # ============================================================
 
 const GEM_PACKAGES := [
-	{ "gold": 1000, "gems": 1 },
-	{ "gold": 10000, "gems": 12 },
+	# v1.62 (E): Kurs 1 Diamant = 200 Gold (vorher 1 000). Alte Diamanten-
+	# bestaende wurden in der Migration x5 gerechnet - gleicher Wert.
+	{ "gold": 1000, "gems": 5 },
+	{ "gold": 10000, "gems": 50 },
 ]
 
 
@@ -4830,16 +4890,21 @@ func buy_chest(chest_id: String) -> Dictionary:
 	if cost <= 0:
 		print("[CHEST] FEHLER: unbekannte Kiste '%s'" % chest_id)
 		return { "ok": false, "error": "unbekannte Kiste" }
-	if gems < cost:
-		print("[CHEST] FEHLER: zu wenig Edelsteine (%d von %d)" % [gems, cost])
-		return { "ok": false, "error": "zu wenig Edelsteine" }
+	# v1.62 (E): Kisten werden in GOLD bezahlt (Holzkiste 12 000, Silber 30 000,
+	# Goldkiste 64 000). Diamanten bleiben Belohnung und Zweitwaehrung.
+	if gold < cost:
+		print("[CHEST] FEHLER: zu wenig Gold (%d von %d)" % [gold, cost])
+		return { "ok": false, "error": "zu wenig Gold" }
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 	var res: Dictionary = LootTable.roll(chest_id, _cosmetic_catalog(), _owned_map(), rng)
 	if not bool(res.get("ok", false)):
 		print("[CHEST] FEHLER: %s" % str(res.get("error", "?")))
 		return res
-	gems -= cost
+	var gold_vor: int = gold
+	gold -= cost
+	print("[CHEST][KAUF] tier=%s preis=%d gold_vorher=%d gold_nachher=%d waehrung=gold" % [
+		chest_id, cost, gold_vor, gold])
 	# v1.52: Bonus je Seltenheit buchen (Niete bekommt keinen Bonus)
 	if str(res.get("kind", "")) != "none":
 		res = _apply_chest_bonus(res)
