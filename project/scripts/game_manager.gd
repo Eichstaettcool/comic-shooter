@@ -814,6 +814,9 @@ func award_run_gold() -> int:
 		g = 0
 	gold += g
 	xp_total += score
+	# v1.62 (Recon): Auszahlung sichtbar machen - Grundlage der Wirtschafts-Spec.
+	print("[GOLD][RUN] score=%d lvl=%d coins=%d gold=+%d stand=%d xp_total=%d" % [
+		score, lvl, coins, g, gold, xp_total])
 	_save_profile()
 	ui_manager.set_start_gold(gold)
 	return g
