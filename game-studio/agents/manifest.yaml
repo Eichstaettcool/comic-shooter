@@ -25,6 +25,12 @@ parallel:
     - "Kind merged selbst."
 
 rollen:
+  decider:                      # "Jeff" — Schiedsrichter bei Konflikt/unklarer Richtung
+    route: deep
+    brief: agents/decider.md
+    darf: [genau EINE Entscheidung mit Begruendung + Regelquelle]
+    darf_nicht: [selbst patchen, Belege erfinden, Optionen offen lassen]
+    liefert: [ENTSCHEIDUNG + BEGRUENDUNG + NAECHSTER SCHRITT]
   architect:
     route: deep                 # qwen4-max: Entwürfe, Trade-offs, Merge
     darf: [Entwurf, Trade-off-Analyse, Merge zweier Konzepte, Root-Cause-Hypothesen]
@@ -61,3 +67,16 @@ routing_hinweise:
   - "Screenshots prüfen -> visual."
   - "Massenarbeit/Zusammenfassen -> fast."
   - "Blocker ohne Artefakt -> seriell selbst machen, NICHT spawnen (kein Spawn als Alibi)."
+
+# Je Agent eine Brief-Datei in game-studio/agents/
+briefs:
+  decider: agents/decider.md
+  architect: agents/architect.md
+  netcode: agents/netcode.md
+  ui: agents/ui.md
+  ux: agents/ux.md
+  visual: agents/visual.md
+  audio: agents/audio.md
+  art: agents/art.md
+  qa: agents/qa.md
+  general: agents/general.md
