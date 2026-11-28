@@ -27,7 +27,11 @@ func _upgrade_options() -> Array:
 		if used < int(u["cap"]):
 			if u["id"] == "vitality" and is_instance_valid(host.player) and host.player.call("get_max_health") >= 7:
 				continue
-			avail.append(u)
+			# v1.68 (D2): tiefe Kopie statt const-Referenz. Der RPC
+			# coop_upgrade_options.rpc() serialisiert die Optionen; eine
+			# const-Referenz aus UPGRADES konnte den ENet-Stream des Clients
+			# korrumpieren (Client verlor den Host ~5 s nach dem Karten-Schicken).
+			avail.append(u.duplicate(true))
 	if avail.is_empty():
 		return []
 	avail.shuffle()
@@ -37,13 +41,6 @@ func _upgrade_options() -> Array:
 func _open_upgrade_ui() -> void:
 	# Wellen-Modus (Runde 9): KEINE Level-Up-Karten — Upgrades gibt es nur im
 	# Shop nach einer geschafften Welle. Sonst doppelte Progression.
-	if host.game_mode == 1:
-		host.pending_upgrades = 0
-		host.ui_manager.hide_upgrade_cards()
-		host.ui_manager.hide_upgrade_toast()
-		if host.get_tree().paused:
-			host.get_tree().paused = false
-		return
 	# Runde 136 (H1): Im Einzelspieler wird NICHT mehr sofort pausiert. Erst
 	# kommt ein Toast, das Spiel laeuft weiter. Die Karten oeffnen sich erst
 	# auf Tipp (H2).

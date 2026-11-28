@@ -31,7 +31,7 @@ const MODI := ["endlos", "wellen", "runden"]
 # v1.59 (Spec A1): Endlos und Runden sind um 20 % haerter, Wellen bleibt die
 # Referenz. Der Faktor wirkt auf den Soll-Druck, nicht auf einzelne Tabellen -
 # damit gilt er automatisch fuer alle Stufen gleich.
-const MODUS_HAERTE := { "endlos": 2.30, "wellen": 1.00, "runden": 1.90 }
+static var MODUS_HAERTE: Dictionary = { "endlos": 2.30, "wellen": 1.00, "runden": 1.90 }
 
 # MonsterType-Indizes (Spiegel von monster_ai.gd, Reihenfolge bindend)
 const T_GREEN := 0
@@ -56,6 +56,8 @@ const MODELL := {
 		"hit_ziel": 3.0, "preis": 0.90,
 		# Endlos-Druckkurve: entspannt, aber nicht geschenkt
 		"druck_start": 0.015, "druck_ende": 0.08, "druck_rampe": 720.0,
+		# v1.63 (F1): zweite Rampe nach der ersten - +7 %/min bis zum Deckel
+		"druck_ende_max": 0.32, "zweite_rampe": 0.07,
 		"fenster": 3.2, "anlauf": 12.0, "peak": 15.0, "erholung": 11.0,
 		"max_aktiv": 6, "min_aktiv": 2,
 		"hetzer_pro": 8, "schon_gegner": 8.0, "schon_hetzer": 60.0,
@@ -70,6 +72,7 @@ const MODELL := {
 		"idx": 1, "hp": 1.00, "dmg": 1.00, "speed": 1.00, "hearts": 5, "coins": 1.00,
 		"hit_ziel": 5.5, "preis": 1.00,
 		"druck_start": 0.030, "druck_ende": 0.20, "druck_rampe": 600.0,
+		"druck_ende_max": 0.45, "zweite_rampe": 0.07,
 		"fenster": 2.5, "anlauf": 10.0, "peak": 16.0, "erholung": 9.0,
 		"max_aktiv": 8, "min_aktiv": 3,
 		"hetzer_pro": 6, "schon_gegner": 6.0, "schon_hetzer": 60.0,
@@ -84,6 +87,7 @@ const MODELL := {
 		"idx": 2, "hp": 1.25, "dmg": 1.35, "speed": 1.08, "hearts": 4, "coins": 0.78,
 		"hit_ziel": 10.0, "preis": 1.20,
 		"druck_start": 0.05, "druck_ende": 0.18, "druck_rampe": 300.0,
+		"druck_ende_max": 0.58, "zweite_rampe": 0.08,
 		"fenster": 2.0, "anlauf": 7.0, "peak": 20.0, "erholung": 7.0,
 		"max_aktiv": 12, "min_aktiv": 4,
 		"hetzer_pro": 4, "schon_gegner": 5.0, "schon_hetzer": 30.0,
@@ -98,6 +102,7 @@ const MODELL := {
 		"idx": 3, "hp": 1.45, "dmg": 1.70, "speed": 1.14, "hearts": 3, "coins": 0.58,
 		"hit_ziel": 15.0, "preis": 1.35,
 		"druck_start": 0.32, "druck_ende": 1.20, "druck_rampe": 120.0,
+		"druck_ende_max": 1.90, "zweite_rampe": 0.06,
 		"fenster": 1.6, "anlauf": 5.0, "peak": 24.0, "erholung": 5.0,
 		"max_aktiv": 22, "min_aktiv": 5,
 		"hetzer_pro": 3, "schon_gegner": 4.0, "schon_hetzer": 20.0,
@@ -109,6 +114,152 @@ const MODELL := {
 		"runden_hp": 1.45, "runden_anzahl": 1.30,
 	},
 }
+
+# ------------------------------------------------------------
+# v1.69 (C1): EXTERNE TUNING-DATEI
+# ------------------------------------------------------------
+# project/balance.cfg (JSON) oder COMIC_BAL_FILE=<pfad> ueberschreibt die
+# Werte aus MODELL sowie die Abschnitte boss / runden / schutz. Fehlt die
+# Datei oder ist sie kaputt, gilt MODELL unveraendert (Log, kein Absturz).
+# Belegzeilen:
+#   [BAL][CONFIG] quelle=... schluessel=... ueberschrieben=[...]
+#   [BAL][CONFIG][FEHLER] ... default=true
+static var _cfg_geladen: bool = false
+static var _ovr_mdl: Dictionary = {}
+static var _ovr_data: Dictionary = {}
+static var _cfg_log: String = "default"
+
+# v1.69 (D1): Boss-HP aus der GEMESSENEN Spieler-DPS (nicht aus Endgame-Annahme)
+static var BOSS_DPS_MIN: float = 4.0
+static var BOSS_DPS_MAX: float = 60.0
+static var MINI_FAKTOR: float = 0.55
+# v1.69 (D2): Boss-Druck in RUNDEN (Ersatz-Anteil, Telegraph, Erholung)
+static var RUNDEN_BOSS_ERSATZ: Dictionary = { "mini": 0.25, "biom": 0.40 }
+static var RUNDEN_BOSS_TELEGRAPH: float = 2.0
+static var RUNDEN_ERHOLUNG_NACH_BOSS: float = 6.0
+static var RUNDEN_BOSS_GRUPPEN_STOPP: bool = true
+# v1.69 (D3b): Karten-Normierung. Auf Mars/Dschungel/Elektro haben die
+# Kartenmonster 6-22 HP und 2 Schaden, auf der Wiese 3 HP und 1 Schaden. Das
+# Druckmodell rechnet mit MITTLERE_HP = 3,6 - ohne Normierung ist dieselbe
+# Stufe auf "volt" also 3-4x schwerer als auf der Wiese (Messung: Anfänger-Bot
+# stirbt auf volt in 14 s, auf der Wiese nach 4 min). KARTEN_NORM teilt die
+# Spawn-RATE durch das Verhaeltnis Karten-HP / MITTLERE_HP.
+static var KARTEN_NORM: bool = true
+
+# v1.69 (D3): Unverwundbarkeit nach Treffer je Stufe (ms)
+static var SCHUTZ_MS: Dictionary = { "leicht": 1400, "normal": 1100, "schwer": 850, "hardcore": 650 }
+
+
+static func _cfg_pfad() -> String:
+	var e: String = OS.get_environment("COMIC_BAL_FILE")
+	if e != "":
+		return e
+	return "res://balance.cfg"
+
+
+static func cfg_laden() -> void:
+	if _cfg_geladen:
+		return
+	_cfg_geladen = true
+	var pfad: String = _cfg_pfad()
+	if not FileAccess.file_exists(pfad):
+		_cfg_log = "default"
+		print("[BAL][CONFIG] quelle=default datei=%s vorhanden=false" % pfad)
+		return
+	var f: FileAccess = FileAccess.open(pfad, FileAccess.READ)
+	if f == null:
+		_cfg_log = "default"
+		print("[BAL][CONFIG][FEHLER] datei_nicht_lesbar pfad=%s default=true" % pfad)
+		return
+	var txt: String = f.get_as_text()
+	f.close()
+	var j: Variant = JSON.parse_string(txt)
+	if typeof(j) != TYPE_DICTIONARY:
+		_cfg_log = "default"
+		print("[BAL][CONFIG][FEHLER] json_ungueltig pfad=%s default=true" % pfad)
+		return
+	var cfg: Dictionary = j
+	var gesetzt: Array = []
+	# 1) Stufen-Werte (MODELL): { "normal": { "hearts": 5, ... }, ... }
+	var stufen_teil: Dictionary = cfg.get("stufen", {})
+	for st in stufen_teil.keys():
+		var k: String = str(st)
+		if not MODELL.has(k):
+			print("[BAL][CONFIG][FEHLER] unbekannte_stufe=%s ignoriert=true" % k)
+			continue
+		var eintrag: Dictionary = stufen_teil[st]
+		if typeof(eintrag) != TYPE_DICTIONARY:
+			continue
+		var ziel: Dictionary = _ovr_mdl.get(k, {})
+		for key in eintrag.keys():
+			ziel[str(key)] = eintrag[key]
+			gesetzt.append("%s.%s" % [k, str(key)])
+		_ovr_mdl[k] = ziel
+	# 2) Boss
+	var b: Dictionary = cfg.get("boss", {})
+	for key in b.keys():
+		match str(key):
+			"dps_min":
+				BOSS_DPS_MIN = float(b[key]); gesetzt.append("boss.dps_min")
+			"dps_max":
+				BOSS_DPS_MAX = float(b[key]); gesetzt.append("boss.dps_max")
+			"mini_faktor":
+				MINI_FAKTOR = float(b[key]); gesetzt.append("boss.mini_faktor")
+			"kill_ziel":
+				var kz: Dictionary = b[key]
+				for st2 in kz.keys():
+					BOSS_KILL_ZIEL[str(st2)] = float(kz[st2])
+					gesetzt.append("boss.kill_ziel.%s" % str(st2))
+			_:
+				print("[BAL][CONFIG][FEHLER] unbekannter_schluessel=boss.%s ignoriert=true" % str(key))
+	# 3) Runden
+	var r: Dictionary = cfg.get("runden", {})
+	for key in r.keys():
+		match str(key):
+			"boss_ersatz_mini":
+				RUNDEN_BOSS_ERSATZ["mini"] = float(r[key]); gesetzt.append("runden.boss_ersatz_mini")
+			"boss_ersatz_biom":
+				RUNDEN_BOSS_ERSATZ["biom"] = float(r[key]); gesetzt.append("runden.boss_ersatz_biom")
+			"boss_telegraph":
+				RUNDEN_BOSS_TELEGRAPH = float(r[key]); gesetzt.append("runden.boss_telegraph")
+			"erholung_nach_boss":
+				RUNDEN_ERHOLUNG_NACH_BOSS = float(r[key]); gesetzt.append("runden.erholung_nach_boss")
+			"boss_gruppen_stopp":
+				RUNDEN_BOSS_GRUPPEN_STOPP = bool(r[key]); gesetzt.append("runden.boss_gruppen_stopp")
+			"modus_haerte":
+				MODUS_HAERTE["runden"] = float(r[key]); gesetzt.append("runden.modus_haerte")
+			_:
+				print("[BAL][CONFIG][FEHLER] unbekannter_schluessel=runden.%s ignoriert=true" % str(key))
+	# 4) Schutz (i-Frames)
+	var s: Dictionary = cfg.get("schutz_ms", {})
+	for key in s.keys():
+		SCHUTZ_MS[str(key)] = int(s[key])
+		gesetzt.append("schutz_ms.%s" % str(key))
+	# 6) Karten-Normierung
+	var k3: Dictionary = cfg.get("karten", {})
+	for key in k3.keys():
+		if str(key) == "norm":
+			KARTEN_NORM = bool(k3[key])
+			gesetzt.append("karten.norm")
+		else:
+			print("[BAL][CONFIG][FEHLER] unbekannter_schluessel=karten.%s ignoriert=true" % str(key))
+	# 5) Endlos-Haerte
+	var e2: Dictionary = cfg.get("endlos", {})
+	for key in e2.keys():
+		if str(key) == "modus_haerte":
+			MODUS_HAERTE["endlos"] = float(e2[key])
+			gesetzt.append("endlos.modus_haerte")
+		else:
+			print("[BAL][CONFIG][FEHLER] unbekannter_schluessel=endlos.%s ignoriert=true" % str(key))
+	_ovr_data.clear()
+	_cfg_log = pfad
+	var liste: String = ", ".join(gesetzt)
+	print("[BAL][CONFIG] quelle=%s schluessel=%d ueberschrieben=[%s]" % [pfad, gesetzt.size(), liste])
+
+
+static func cfg_quelle() -> String:
+	return _cfg_log
+
 
 # Rollen (Spec K3). Reihenfolge bindend: 0=Laeufer 1=Hetzer 2=Anker 3=Stoerer
 const ROLLEN := ["laeufer", "hetzer", "anker", "stoerer"]
@@ -127,6 +278,10 @@ const TYP_HP := {
 	# Runden-Uebersetzung die HP zwischen den Karten angleichen kann.
 	11: 4, 12: 14, 15: 3, 16: 22, 13: 6, 14: 11, 17: 8, 18: 12,
 	25: 6, 26: 16, 27: 10, 29: 22,
+	# v1.78 (C): Mars-Bomber und die vier C2-Monster (Spiegel monster_ai.type_stats)
+	35: 10, 36: 12, 37: 16, 38: 8, 39: 26,
+	# v1.80: Volt-Typen
+	40: 14, 41: 18, 42: 26, 43: 10, 44: 22,
 }
 const MITTLERE_HP := 3.6      # mix-gewichtete Basis-HP (Laeufer/Anker-Mittel)
 const REF_DPS := 7.5          # Pistole: 3 Schaden / 0,4 s Schussfolge
@@ -137,7 +292,18 @@ const REF_DPS := 7.5          # Pistole: 3 Schaden / 0,4 s Schussfolge
 # ============================================================
 
 static func data(stufe: String) -> Dictionary:
-	return MODELL.get(stufe, MODELL["normal"])
+	# v1.69 (C1): Werte aus balance.cfg ueberschreiben einzelne Schluessel.
+	cfg_laden()
+	var k: String = stufe if MODELL.has(stufe) else "normal"
+	if _ovr_mdl.is_empty():
+		return MODELL[k]
+	if not _ovr_data.has(k):
+		var d: Dictionary = (MODELL[k] as Dictionary).duplicate(true)
+		var o: Dictionary = _ovr_mdl.get(k, {})
+		for key in o.keys():
+			d[key] = o[key]
+		_ovr_data[k] = d
+	return _ovr_data[k]
 
 
 static func stufe_von_index(idx: int) -> String:
@@ -193,6 +359,14 @@ static func ziel_druck(modus: String, stufe: String, zeit_s: float) -> float:
 	var t: float = maxf(0.0, float(zeit_s) - schon)
 	var f: float = clampf(t / rampe, 0.0, 1.0)
 	var z: float = lerpf(start, ende, f)
+	# v1.63 (F1): Nach der ersten Rampe steigt der Druck weiter (+7 %/min vom
+	# Endwert, gedeckelt bei druck_ende_max). Vorher sattigte er bei druck_ende
+	# und die Spawn-Rate fiel mit wachsendem hp_mult - nach ~10 min lief der
+	# Spieler in ein leeres Feld.
+	if f >= 1.0:
+		var deckel: float = float(d.get("druck_ende_max", ende))
+		var zuwachs: float = ende * float(d.get("zweite_rampe", 0.07))
+		z = minf(deckel, ende + zuwachs * (t - rampe) / 60.0)
 	match modus:
 		"runden":
 			# Runden haben ihre eigene Progression (Rundenindex), hier nur Referenz
@@ -270,6 +444,17 @@ static func rolle_von_type(t: int) -> String:
 		26: return "laeufer"                      # VOLT_TROOPER  78 px/s
 		27: return "hetzer"                       # VOLT_SPIDER  105 px/s
 		29: return "stoerer"                      # VOLT_SPOOLER  52 px/s, Salve
+		35: return "stoerer"   # v1.78: MARS_BOMBER wirft aus 220-460 px
+		36: return "laeufer"   # v1.78: MARS_WURM 52 px/s
+		37: return "anker"     # v1.78: MARS_POLYP steht und zieht
+		38: return "stoerer"   # v1.78: MARS_ZIELER Fernkaempfer
+		39: return "anker"     # v1.78: MARS_TITAN 38 px/s, schwer
+		# v1.80: Volt-Typen
+		40: return "hetzer"                      # VOLT_GRINDER    96 px/s
+		41: return "anker"                       # VOLT_KONDENSATOR steht, laedt
+		42: return "anker"                       # VOLT_WAECHTER   54 px/s, Schild
+		43: return "hetzer"                      # VOLT_GEIST      110 px/s
+		44: return "stoerer"                     # VOLT_UEBERLADER 44 px/s, markiert
 	# Alles andere (inkl. Bosse/Minis) gilt als Anker - Bosse werden ohnehin
 	# nicht aus dem Pool gezogen (siehe ist_boss_typ()).
 	return "anker"
@@ -283,11 +468,13 @@ const TYP_DMG := {
 	8: 1, 9: 1, 10: 1, 31: 1, 32: 2, 33: 0, 34: 1,
 	11: 1, 12: 2, 15: 2, 16: 2, 13: 1, 14: 1, 17: 1, 18: 2,
 	25: 2, 26: 2, 27: 2, 29: 3,
+	35: 2, 36: 1, 37: 1, 38: 2, 39: 2,
+	40: 1, 41: 2, 42: 2, 43: 1, 44: 2,
 }
 
 
 # v1.61 (A3): Welche Typen schiessen? (monster_ai setzt dort `ranged = true`.)
-const FERNKAMPF := [4, 10, 11, 13, 14, 26, 29]
+const FERNKAMPF := [4, 10, 11, 13, 14, 26, 29, 35, 38, 41, 44]   # v1.81: +Kondensator
 
 static func ist_fernkaempfer(t: int) -> bool:
 	return int(t) in FERNKAMPF
@@ -397,6 +584,12 @@ static func _dichte_ovr_lade() -> void:
 	var en: String = OS.get_environment("COMIC_BAL_MINAKTIV")
 	if en != "":
 		_ovr_min = int(en)
+
+
+static func max_aktiv_zeit(stufe: String, zeit_s: float) -> int:
+	# v1.63 (F2): +1 je 3 Minuten, Deckel +4 ueber den Stufenwert.
+	var basis: int = max_aktiv(stufe)
+	return basis + clampi(int(float(zeit_s) / 180.0), 0, 4)
 
 
 static func max_aktiv(stufe: String) -> int:
@@ -579,8 +772,12 @@ static func modell_zeile(modus: String, stufe: String) -> String:
 # gleichzeitig jagt: sicherer Tod. Jetzt gilt:
 #   Boss-HP = Referenz-DPS * Ziel-Killzeit (je Stufe)
 # Ziel-Killzeiten aus Spec 3.3 (RUNDEN, Spalte "Boss-Kill-Zeit").
-const BOSS_KILL_ZIEL := { "leicht": 16.0, "normal": 24.0, "schwer": 34.0, "hardcore": 44.0 }
-const BOSS_REF_DPS := 2.6
+static var BOSS_KILL_ZIEL: Dictionary = { "leicht": 16.0, "normal": 24.0, "schwer": 34.0, "hardcore": 44.0 }
+# v1.63 (H1): Referenz-DPS ist die SPAETE Spielerleistung, nicht die Startpistole.
+# Vorher 2,6 (Anfaenger-DPS) -> Biom-Boss 62 HP, mit Revolver legendaer (35 DPS)
+# in 1,8 s tot. Jetzt 45 DPS (Revolver legendaer + ein Schaden-Upgrade):
+#   normal: 45 * 24 s = 1080 HP
+const BOSS_REF_DPS := 45.0
 const RIESE_FAKTOR := 1.7
 
 
@@ -598,11 +795,72 @@ static func boss_hp(stufe: String, riese: bool = false) -> int:
 static func mini_hp(stufe: String) -> int:
 	# Mini-Boss = "Erholungsfenster mit Ziel" (K4). Messung v1.56: ein
 	# Anfaenger braucht fuer 42 HP rund 25 s und stirbt dabei (der Mini-Boss
-	# jagt ihn mit 100 px/s). Deshalb 45 % der Boss-HP und ein eigenes Tempo.
-	return maxi(10, int(round(BOSS_REF_DPS * boss_kill_ziel(stufe) * 0.30)))
+	# jagt ihn mit 100 px/s).
+	# v1.69 (D1): Faktor als Stellschraube (MINI_FAKTOR), nicht mehr hart 0.55.
+	cfg_laden()
+	return maxi(10, int(round(BOSS_REF_DPS * boss_kill_ziel(stufe) * MINI_FAKTOR)))
 
 
-const MINI_SPEED := { "leicht": 58.0, "normal": 64.0, "schwer": 80.0, "hardcore": 95.0 }
+# ============================================================
+# v1.69 (D1) — Boss-HP aus der GEMESSENEN Spieler-DPS
+# ============================================================
+# Problem bis v1.68: die Boss-HP hing an BOSS_REF_DPS = 45 (Revolver legendaer
+# + Schadens-Upgrade, also Endgame). Ein Spieler mit Pistole/common macht
+# ~2-5 DPS -> derselbe Boss braucht 200-500 s. Genau das ist "der Boss ist
+# nicht zu schaffen".
+#
+# Loesung: die HP richten sich nach dem, was der Spieler in diesem Run
+# tatsaechlich austeilt (rollierendes Fenster, game_manager.spieler_dps_gemessen).
+# Damit ist die Killzeit fuer jeden Spieler gleich (Ziel-Killzeit der Stufe),
+# und die Herausforderung liegt im Ueberleben, nicht in einem DPS-Check.
+# Untergrenze BOSS_DPS_MIN verhindert 0-HP-Bosse (AFK), Obergrenze
+# BOSS_DPS_MAX verhindert HP-Schwaemme bei Extrem-Builds.
+
+static func boss_hp_dps(dps: float, stufe: String, riese: bool = false) -> int:
+	cfg_laden()
+	var d: float = clampf(float(dps), BOSS_DPS_MIN, BOSS_DPS_MAX)
+	var hp: float = d * boss_kill_ziel(stufe)
+	if riese:
+		hp *= RIESE_FAKTOR
+	return maxi(20, int(round(hp)))
+
+
+static func mini_hp_dps(dps: float, stufe: String) -> int:
+	cfg_laden()
+	var d: float = clampf(float(dps), BOSS_DPS_MIN, BOSS_DPS_MAX)
+	return maxi(10, int(round(d * boss_kill_ziel(stufe) * MINI_FAKTOR)))
+
+
+static func killzeit(hp: float, dps: float) -> float:
+	if dps <= 0.01:
+		return 999.9
+	return float(hp) / float(dps)
+
+
+# ============================================================
+# v1.69 (D3) — Unverwundbarkeit nach Treffer je Stufe
+# ============================================================
+# Vorher 600 ms fuer alle Stufen. Mit 0,6 s kosten eine Traube Gegner und ein
+# Boss mehrere Herzen in Sekunden - der Anfangsbereich ist damit nicht
+# "anspruchsvoll", sondern unvermittelbar (Messung: LEICHT, Anfänger-Bot,
+# 6 Treffer in 21,6 s). Auf leichten Stufen laenger, auf harten kuerzer.
+
+static func iframe_ms(stufe: String) -> int:
+	cfg_laden()
+	return int(SCHUTZ_MS.get(stufe, 1100))
+
+
+static func schutz_fuer_modus(game_mode: int, round_stufe: String, endlos_stufe: String) -> String:
+	# Welche Stufe bestimmt den Schutz? RUNDEN -> Rundenstufe, sonst Endlos-Stufe
+	if game_mode == 2:
+		match str(round_stufe):
+			"leicht": return "leicht"
+			"hart": return "schwer"
+		return "normal"
+	return endlos_stufe
+
+
+static var MINI_SPEED: Dictionary = { "leicht": 58.0, "normal": 64.0, "schwer": 80.0, "hardcore": 95.0 }
 
 
 static func mini_speed(stufe: String) -> float:

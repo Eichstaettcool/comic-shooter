@@ -6,11 +6,12 @@ var host: Node = null
 
 # Spiegel von monster_ai.gd - Enum ist nicht ueber host erreichbar,
 # Reihenfolge muss identisch bleiben.
-enum MonsterType { GREEN, RED, BLUE, PURPLE, YELLOW, PINK, ORANGE, BOSS, BURROWER, GOLEM, PYRO, MARS_ALIEN, MARS_ROVER, ROBO_APE, BIG_FLOWER, MARS_DRONE, MARS_GUARD, ROBO_TIGER, VINE_TRAP, BOSS_MARS, BOSS_JUNGLE, BOSS_EARTH, MINI_EARTH, MINI_MARS, MINI_JUNGLE, VOLT_DRONE, VOLT_TROOPER, VOLT_SPIDER, BOSS_VOLT, VOLT_SPOOLER, MINI_VOLT, SPORENBRUT, SCHILD, HEROLD, SPORE }
+enum MonsterType { GREEN, RED, BLUE, PURPLE, YELLOW, PINK, ORANGE, BOSS, BURROWER, GOLEM, PYRO, MARS_ALIEN, MARS_ROVER, ROBO_APE, BIG_FLOWER, MARS_DRONE, MARS_GUARD, ROBO_TIGER, VINE_TRAP, BOSS_MARS, BOSS_JUNGLE, BOSS_EARTH, MINI_EARTH, MINI_MARS, MINI_JUNGLE, VOLT_DRONE, VOLT_TROOPER, VOLT_SPIDER, BOSS_VOLT, VOLT_SPOOLER, MINI_VOLT, SPORENBRUT, SCHILD, HEROLD, SPORE, MARS_BOMBER, MARS_WURM, MARS_POLYP, MARS_ZIELER, MARS_TITAN, VOLT_GRINDER, VOLT_KONDENSATOR, VOLT_WAECHTER, VOLT_GEIST, VOLT_UEBERLADER }
 
 const MINI_ABILITIES: Dictionary = {
 	"earth": { "name": "ERDBEBEN", "color": Color(0.95, 0.62, 0.20), "dmg": 3, "cd": 6.0, "kind": "quake" },
 	"mars": { "name": "FEUERSTURM", "color": Color(1.0, 0.35, 0.15), "dmg": 4, "cd": 5.5, "kind": "fire" },
+	# v1.77: JUNGLE STILLGELEGT (Rueckkehr moeglich) - Eintrag bleibt als Daten.
 	"jungle": { "name": "DORNENWURZ", "color": Color(0.40, 0.90, 0.35), "dmg": 3, "cd": 6.5, "kind": "spike" },
 	"volt": { "name": "BLITZKETTE", "color": Color(0.45, 0.75, 1.0), "dmg": 3, "cd": 4.5, "kind": "shock" },
 }
@@ -39,6 +40,20 @@ const type_stats: Dictionary = {   # Runde 34: const -> statische Helfer fuer Ge
 	MonsterType.VOLT_TROOPER: { "speed": 78.0, "health": 16, "damage": 2, "points": 95, "texture_key": "monster_volt_trooper" },
 	MonsterType.VOLT_SPIDER: { "speed": 105.0, "health": 10, "damage": 2, "points": 85, "texture_key": "monster_volt_spider" },
 	MonsterType.BOSS_VOLT: { "speed": 50.0, "health": 260, "damage": 3, "points": 1400, "texture_key": "boss_volt", "scale": 0.45, "radius": 54.0 },
+	# v1.78 (C1): Granatwerfer. 10 HP, 2 Schaden, wirft auf Vorhalt; die Granate
+	# selbst richtet den Flaechenschaden an (scripts/entities/grenade.gd).
+	MonsterType.MARS_BOMBER: { "speed": 46.0, "health": 10, "damage": 2, "points": 120, "texture_key": "monster_mars_bomber", "scale": 0.85, "radius": 30.0 },
+	# v1.78 (C2): weitere Mars-Monster (scratch/mars_monster.md)
+	MonsterType.MARS_WURM: { "speed": 52.0, "health": 12, "damage": 1, "points": 130, "texture_key": "monster_mars_wurm", "scale": 0.9, "radius": 28.0 },
+	MonsterType.MARS_POLYP: { "speed": 0.0, "health": 16, "damage": 1, "points": 140, "texture_key": "monster_mars_polyp", "scale": 0.85, "radius": 30.0 },
+	MonsterType.MARS_ZIELER: { "speed": 40.0, "health": 8, "damage": 2, "points": 110, "texture_key": "monster_mars_zieler", "scale": 0.8, "radius": 26.0 },
+	MonsterType.MARS_TITAN: { "speed": 38.0, "health": 26, "damage": 2, "points": 190, "texture_key": "monster_mars_titan", "scale": 1.0, "radius": 34.0 },
+	# v1.80 (Volt-Konzept): fuenf neue Typen der Elektro-Welt
+	MonsterType.VOLT_GRINDER: { "speed": 96.0, "health": 14, "damage": 1, "points": 150, "texture_key": "monster_volt_grinder", "scale": 0.9, "radius": 26.0 },
+	MonsterType.VOLT_KONDENSATOR: { "speed": 0.0, "health": 18, "damage": 2, "points": 170, "texture_key": "monster_volt_kondensator", "scale": 1.0, "radius": 30.0 },
+	MonsterType.VOLT_WAECHTER: { "speed": 54.0, "health": 26, "damage": 2, "points": 210, "texture_key": "monster_volt_waechter", "scale": 1.05, "radius": 32.0 },
+	MonsterType.VOLT_GEIST: { "speed": 110.0, "health": 10, "damage": 1, "points": 140, "texture_key": "monster_volt_geist", "scale": 0.85, "radius": 24.0 },
+	MonsterType.VOLT_UEBERLADER: { "speed": 44.0, "health": 22, "damage": 2, "points": 190, "texture_key": "monster_volt_ueberlader", "scale": 1.0, "radius": 28.0 },
 	# Runde 49: Spulentrooper - langsam, zaeh, schiesst eine 3er-Salve
 	MonsterType.VOLT_SPOOLER: { "speed": 52.0, "health": 22, "damage": 3, "points": 130, "texture_key": "monster_volt_spooler" },
 	# Biom-Spezialisten (Punkt 5)

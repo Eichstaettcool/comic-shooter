@@ -7,7 +7,16 @@ var host: Node = null
 
 # v1.39 D2: Profilformat mit stabilen IDs (Skins/Huete heissen, nicht nur Index)
 # v1.62 (C1): v5 = Spieler-Level (p_level/p_xp). Diamanten bleiben unveraendert.
-const PROFILE_VERSION := 5
+const PROFILE_VERSION := 7   # v1.71 (D1): + pending_levelups (abzuholen)
+
+# v1.81 (E2): Bestenlisten-Server im Profil.
+# Die Felder haben einen Default, damit alte Spielstaende (v7 ohne diese
+# Schluessel) weiter laden - es braucht KEINE Migration und keine
+# PROFILE_VERSION-Erhoehung. Das Flag "lb_url_gesetzt" unterscheidet
+# "nie eingestellt" (der Projekt-Default gilt) von "leer" (der Spieler hat
+# das Feld geleert -> lokaler Modus ohne Fehler).
+static var lb_server_url: String = ""
+static var lb_url_gesetzt: bool = false
 
 const HAT_RARITY := ["common", "common", "common", "rare", "rare", "common", "rare", "rare", "epic", "legendary",
 	"legendary", "rare", "epic",
@@ -18,7 +27,9 @@ const HAT_RARITY := ["common", "common", "common", "rare", "rare", "common", "ra
 const RIG_RARITY := ["common", "rare", "rare", "epic", "epic", "legendary", "epic", "legendary", "epic",
 	"epic", "legendary",
 	# v1.41 (N5): 3 legendaere + 3 epische Konzept-Skins (Nutzerwahl)
-	"legendary", "legendary", "legendary", "epic", "epic", "epic"]
+	"legendary", "legendary", "legendary", "epic", "epic", "epic",
+	# v1.63 (G7): die drei Challenge-Skins sind legendaer
+	"legendary", "legendary", "legendary"]
 
 
 # v1.41 (S5): alte Index-Listen zum Umrechnen. Index i (v3) -> Name -> neuer Index.
@@ -71,6 +82,17 @@ func _load_profile() -> void:
 		# v1.62 (C1): Spieler-Level und Account-XP (Default Level 1 / 0 XP)
 		host.p_level = maxi(1, int(d.get("p_level", 1)))
 		host.p_xp = maxi(0, int(d.get("p_xp", 0)))
+		# v1.63 (B5): Erfolge + Zaehler (Profil v6). Altprofile starten leer.
+		var a_alt = d.get("achievements", {})
+		if typeof(a_alt) == TYPE_DICTIONARY:
+			host.ach = a_alt
+		var s_alt = d.get("ach_stats", {})
+		if typeof(s_alt) == TYPE_DICTIONARY:
+			for k in (s_alt as Dictionary).keys():
+				host.ach_stats[k] = int(s_alt[k])
+		host.bildschirm_effekte = bool(d.get("bildschirm_effekte", true))
+		if ver < 6:
+			print("[PROFILE][MIGR] von=v%d nach=v6 achievements=%d ok=true" % [ver, (host.ach as Dictionary).size()])
 		var uc = d.get("unlocked_colors", [0, 1])
 		if typeof(uc) == TYPE_ARRAY:
 			host.unlocked_colors = uc
@@ -111,6 +133,15 @@ func _load_profile() -> void:
 		if typeof(smode) == TYPE_DICTIONARY:
 			host.season_mode = smode
 		host.lang = str(d.get("lang", "de"))
+		# v1.81 (E2): Bestenlisten-Server (Default leer -> lokaler Modus).
+		# Alte Profile ohne diese Schluessel laden normal - kein Migrations-
+		# Bedarf, PROFILE_VERSION bleibt 7.
+		ProfileModule.lb_server_url = str(d.get("lb_server_url", ""))
+		ProfileModule.lb_url_gesetzt = bool(d.get("lb_url_gesetzt", false))
+		# v1.71 (D1): pendent Level-Ups (auf der Startseite abzuholen)
+		host.pending_levelups = maxi(0, int(d.get("pending_levelups", 0)))
+		if host.pending_levelups > 0:
+			print("[PROFILE][LOAD] pending_levelups=%d (abholen möglich)" % host.pending_levelups)
 		# v1.44 (C1): Aufgaben-Zustand
 		var ch = d.get("challenges", {})
 		if typeof(ch) == TYPE_DICTIONARY:
@@ -130,6 +161,12 @@ func _load_profile() -> void:
 	# v1.44 (K5): Jahreszeiten-Freischaltungen pruefen (kein Gratis-Freischalten)
 	if host.has_method("season_migrate"):
 		host.call("season_migrate")
+	# v1.77: JUNGLE STILLGELEGT (Rueckkehr moeglich) - ein gespeicherter Jungle-Lauf
+	# landet auf Erde. Gilt fuer JEDEN Ladeweg (auch alte Profile), weil der Test
+	# hier hinter allen Migrationen steht. Fortschritt und Kaeufe bleiben erhalten.
+	if str(host.active_map) == "jungle" and not SeasonsModule.JUNGLE_AKTIV:
+		print("[MAP][JUNGLE] gesperrt=true ersatz=earth quelle=spielstand")
+		host.active_map = "earth"
 
 
 func _clamp_cosmetics() -> void:
@@ -182,6 +219,10 @@ func _save_profile() -> void:
 	var f := FileAccess.open("user://profile.save", FileAccess.WRITE)
 	if f:
 		f.store_var({ "version": PROFILE_VERSION,
+			# v1.81 (E2): Bestenlisten-Server - eigene Felder, damit alte
+			# Spielstaende (ohne diese Schluessel) unveraendert weiterlaufen.
+			"lb_server_url": ProfileModule.lb_server_url,
+			"lb_url_gesetzt": ProfileModule.lb_url_gesetzt,
 			"p_xp": host.p_xp, "p_level": host.p_level,
 			"p_rig_id": str(host.get_meta("p_rig_id", _rig_id(int(host.p_rig)))),
 			"p_hat_id": str(host.get_meta("p_hat_id", _hat_id(int(host.p_hat)))),
@@ -195,7 +236,10 @@ func _save_profile() -> void:
 			"season_mode": host.season_mode, "lang": host.lang,
 			"difficulty": host.difficulty, "aim_assist": host.aim_assist, "tip_shown": host.tip_shown,
 			"music_volume": host.music_volume, "biome_flash": host.biome_flash_on,
-			"challenges": host.challenges })
+			"challenges": host.challenges,
+			"achievements": host.ach, "ach_stats": host.ach_stats,
+			"bildschirm_effekte": host.bildschirm_effekte,
+			"pending_levelups": host.pending_levelups })
 		f.close()
 
 
@@ -329,6 +373,10 @@ func _migrate_profile(d: Dictionary, ver: int) -> void:
 		host.p_xp = 0
 		print("[PROFILE][MIGR] von=v%d nach=v5 p_level=%d p_xp=%d rueckwirkend=0 gems_unveraendert=%d ok=true" % [
 			ver, host.p_level, host.p_xp, int(host.gems)])
+	if ver < 7:
+		# v1.71 (D1): pendent Level-Ups — Altpressformate starten mit 0.
+		host.pending_levelups = maxi(0, host.pending_levelups)
+		print("[PROFILE][MIGR] von=v%d nach=v7 pending_levelups=%d ok=true" % [ver, host.pending_levelups])
 	if ver < PROFILE_VERSION:
 		print("[PROFILE][MIGR] format v%d -> v%d gesichert" % [ver, PROFILE_VERSION])
 		_save_profile()

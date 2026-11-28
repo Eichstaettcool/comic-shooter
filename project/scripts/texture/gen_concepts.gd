@@ -242,6 +242,24 @@ static func _make_concept(cfg: Dictionary) -> ImageTexture:
 			_shaded(img, 26, 51, 4.4, 8.0, legs_col, 2)
 			_shaded(img, 38, 51, 4.4, 8.0, legs_col, 2)
 
+	# --- Detail v1.68 (G2): Sohlen, Stulpen-Kanten, Robensaum ---
+	# Nur innerhalb der bereits gezeichneten Bein-/Rockflaechen: 1-px-Sohle am
+	# unteren Rand, 1-px-Kante darueber, zwei Bahnen im Rock.
+	match legs:
+		"wide":
+			for d_sole in [21, 36]:
+				_rect(img, int(d_sole), 59, 7, 1, Color(0.05, 0.04, 0.03))
+				_rect(img, int(d_sole), 58, 7, 1, Color(0.34, 0.26, 0.19))
+		"robe":
+			_rect(img, 16, 56, 32, 1, cloth_d.darkened(0.28))
+			_rect(img, 18, 55, 28, 1, cloth.lightened(0.16))
+			_thick_line(img, Vector2(25, 44), Vector2(21, 56), 0.6, cloth_d)
+			_thick_line(img, Vector2(39, 44), Vector2(43, 56), 0.6, cloth_d)
+		_:
+			for d_cx in [26, 38]:
+				_rect(img, int(d_cx) - 2, 57, 5, 1, legs_col.darkened(0.48))
+				_rect(img, int(d_cx) - 2, 52, 5, 1, legs_col.lightened(0.20))
+
 	# --- Rumpf ---
 	match torso:
 		"plate":
@@ -253,6 +271,44 @@ static func _make_concept(cfg: Dictionary) -> ImageTexture:
 			_cloth(img, 32, 36, 9.5, 13, cloth, 2)
 		_:
 			_cloth(img, 32, 36, 12, 13, cloth, 3)
+
+	# --- Detail v1.68 (G2): Naehte, Riemen, Schnallen, Schuppen ---
+	# Jede Koordinate liegt innerhalb der oben gezeichneten Rumpfflaeche
+	# (Ellipse 32/36), damit die Silhouette unveraendert bleibt.
+	match torso:
+		"plate":
+			# Quernaht zwischen den beiden Plattenbaendern
+			_rect(img, 21, 37, 22, 1, metal_d.darkened(0.22))
+			# Riemen (Leder) schraeg ueber die Brust, zwei Schnallen darauf
+			_thick_line(img, Vector2(26, 34), Vector2(38, 42), 1.0, Color(0.30, 0.20, 0.12).darkened(0.12))
+			_disc(img, 28.0, 35.5, 0.9, metal_d)
+			_disc(img, 36.0, 41.0, 0.9, metal_d)
+			# Nieten innen an der Plattenkante
+			for d_riv in [Vector2(24, 32), Vector2(40, 32)]:
+				_disc(img, d_riv.x, d_riv.y, 0.8, metal_d)
+			# Schuppen-Andeutung: versetzte 1-px-Striche, Reihe dunkel/dann hell
+			var d_row: int = 0
+			for d_sy in range(35, 43, 7):
+				var d_sc: Color = metal_d if d_row % 2 == 0 else metal.lightened(0.16)
+				for d_sx in range(20 + (d_row % 2) * 2, 45, 4):
+					var d_nx: float = (float(d_sx) - 32.0) / 14.0
+					var d_ny: float = (float(d_sy) - 36.0) / 12.0
+					if d_nx * d_nx + d_ny * d_ny < 0.72:
+						_rect(img, d_sx, d_sy, 1, 1, d_sc)
+				d_row += 1
+		"robe":
+			# Schaerpe mit heller Kante (Gold bei 13, Gruen bei 16)
+			_rect(img, 22, 40, 20, 2, cloth_d.darkened(0.28))
+			_rect(img, 22, 39, 20, 1, metal.darkened(0.10))
+			_disc(img, 30.0, 41.0, 1.5, cloth.lightened(0.12))
+			_thick_line(img, Vector2(29, 34), Vector2(29, 45), 0.6, cloth_d)
+			_thick_line(img, Vector2(35, 34), Vector2(35, 45), 0.6, cloth_d)
+		_:
+			# Schulterriemen (Bandolier) schraeg, drei Beschlaege
+			_thick_line(img, Vector2(25, 33), Vector2(39, 44), 1.5, cloth.darkened(0.42))
+			for d_st in [Vector2(28, 36), Vector2(32, 39), Vector2(36, 42)]:
+				_disc(img, d_st.x, d_st.y, 0.9, metal_d)
+			_rect(img, 26, 46, 12, 1, cloth.darkened(0.45))
 
 	# --- Guertel ---
 	if torso != "robe":
@@ -286,6 +342,34 @@ static func _make_concept(cfg: Dictionary) -> ImageTexture:
 	_gear_back(img, gear, cloth, cloth_d, metal, metal_d, accent)
 	_face(img, 32, 21, face, skin, accent)
 	_gear_front(img, gear, cloth, cloth_d, metal, metal_d, accent)
+
+	# --- Detail v1.68 (G2): Kopfbedeckung, Iris-Punkt ---
+	# Alle Punkte liegen in der eben gezeichneten Kappen-/Kopfflaeche.
+	match gear:
+		"hood":
+			for d_hx in [23, 35]:
+				_rect(img, int(d_hx), 11, 6, 1, cloth_d.darkened(0.22))
+			_rect(img, 24, 15, 16, 1, cloth_d)
+		"horns":
+			# Rippe in jedem Horn (Punkte nahe dem Horn-Schwerpunkt)
+			_thick_line(img, Vector2(17.5, 9.0), Vector2(20.5, 11.0), 0.5, Color(0.72, 0.68, 0.60))
+			_thick_line(img, Vector2(46.5, 9.0), Vector2(43.5, 11.0), 0.5, Color(0.72, 0.68, 0.60))
+			# Maskennaht ueber dem Mund
+			_rect(img, 26, 23, 12, 1, accent.darkened(0.40))
+		"anubis":
+			# Nasenloecher in der Schnauze, Ader in jedem Ohr
+			_disc(img, 30.4, 27.4, 0.6, Color(0.14, 0.12, 0.10))
+			_disc(img, 33.6, 27.4, 0.6, Color(0.14, 0.12, 0.10))
+			_thick_line(img, Vector2(23, 7), Vector2(25, 8), 0.5, accent.darkened(0.55))
+			_thick_line(img, Vector2(41, 7), Vector2(39, 8), 0.5, accent.darkened(0.55))
+		"tricorn":
+			# Hutband (zwei Linien) und Krempenkante
+			_rect(img, 23, 11, 18, 1, cloth_d.darkened(0.25))
+			_rect(img, 24, 12, 16, 1, metal_d)
+			_rect(img, 22, 16, 20, 1, cloth_d.darkened(0.18))
+	# Iris-Punkt: heller Punkt in der dunklen Pupille der letzten Gesichtsmaske
+	for d_eye in LAST_EYES:
+		_disc(img, d_eye.x - 0.5, d_eye.y - 0.6, 0.65, Color(1, 1, 1, 0.88))
 
 	# --- Waffe / Requisite ---
 	match weapon:
@@ -335,6 +419,36 @@ static func _make_concept(cfg: Dictionary) -> ImageTexture:
 			_shaded(img, 50, 38, 9.0, 11.0, metal, 3)
 			_rect(img, 46, 34, 9, 3, accent)
 			_disc(img, 50, 40, 2.4, accent)
+		_:
+			pass
+
+	# --- Detail v1.68 (G2): Waffe ---
+	# Wicklung, Nieten und Facetten liegen INNERHALB von Griff/Klinge/Karten.
+	match weapon:
+		"mace":
+			_thick_line(img, Vector2(11.5, 19.5), Vector2(16.5, 22.5), 0.5, metal_d)
+			for d_wy in [32, 37, 42, 47]:
+				_rect(img, 13, int(d_wy), 3, 1, Color(0.32, 0.21, 0.10))
+		"axe":
+			for d_wy in [34, 40, 46]:
+				_rect(img, 52, int(d_wy), 3, 1, Color(0.32, 0.21, 0.10))
+			_disc(img, 48.0, 22.0, 0.8, metal_d)
+			_disc(img, 48.0, 25.0, 0.8, metal_d)
+			_rect(img, 44, 27, 12, 1, metal_d)
+		"staff":
+			for d_wy in [26, 34, 42]:
+				_rect(img, 8, int(d_wy), 3, 1, metal_d)
+			_disc(img, 9.0, 14.0, 0.8, accent.darkened(0.25))
+		"sabre":
+			# Hohlkehle neben der Lichtkante (Klinge bleibt 3 px breit)
+			_thick_line(img, Vector2(49.7, 41.0), Vector2(56.6, 19.6), 0.45, metal_d)
+			_rect(img, 46, 46, 8, 1, Color(0.30, 0.19, 0.09))
+		"cards":
+			for d_pi in range(3):
+				var d_px: float = 48.0 + float(d_pi) * 4.0
+				var d_py: float = 35.0 - float(d_pi) * 3.0
+				var d_pc: Color = Color(0.10, 0.10, 0.16) if d_pi % 2 == 0 else Color(1, 1, 1, 0.95)
+				_disc(img, d_px, d_py, 0.7, d_pc)
 		_:
 			pass
 

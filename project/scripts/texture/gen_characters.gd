@@ -6,7 +6,6 @@ extends TexDraw
 # neu gezeichnet (gemessen 21-26 ms je Bild -> 11-19 s Blockade).
 # Jetzt wird der Koerper einmal je (Rig, Farbe) gezeichnet und kopiert; nur
 # die Hut-Ebene (ca. 5 ms) entsteht pro Kombination neu.
-static var _rig_body_cache: Dictionary = {}
 static var _base_body_cache: Dictionary = {}
 static var _head_cache: Dictionary = {}        # Kopfform je (Rig, Farbe)
 static var _hat_layer_cache: Dictionary = {}   # Hut-Ebene je (Hut, Rig, Kopfform)
@@ -447,6 +446,43 @@ const HAT_BODY_ITEMS := [16]
 # v1.54: Schwebende Huete bekommen einen FESTEN Sitz (keine Kopf-Skalierung).
 const FLOAT_HATS := [9, 10, 20, 21, 23, 24]
 
+# v1.80 (D): Sitzkorrektur je Rig in Pixeln, gemessen mit
+# scripts/tools/hut_messung.gd (Hut-Auflagekante gegen Kopfoberkante, 371 Kombis).
+# Positive Werte heben den Hut an. Nur Rigs mit Ausreissern stehen drin.
+const RIG_HAT_FIX := {
+	# v1.80 (D): Sitzkorrektur je Rig in Pixeln, gemessen mit
+	# scripts/tools/hut_messung.gd. Dieser Wertesatz ergab die wenigsten
+	# Ausreisser (10 von 312 Kombis, vorher 30). Ein hoeherer Wert liess die
+	# Zahl wieder steigen (6 px -> 22, 9 px -> 29): die Haelse schaukeln sich
+	# gegenseitig hoch, weil ein pauschaler Rig-Wert nicht zu jedem Hut passt.
+	# Nur Rigs MIT Messfehler stehen drin, Rigs ohne Fehler bleiben bei 0.
+	3: 3.0,   # ROBOTER
+	5: 3.0,   # MARS-MARSCHALL
+	7: 3.0,   # WIKINGER
+	8: 3.0,   # ALIEN  (war der schlimmste Fall: 9 von 25 Hueten)
+	11: 3.0,  # EISENKARDINAL
+	13: 3.0,  # EWIGER HERRSCHER
+	14: 3.0,
+	15: 3.0,  # FROSTBEIL
+	17: 3.0,
+	19: 3.0,  # NINJA-STURMPANZER
+}
+
+const RIG_HUT_FIX := {
+	# v1.80 (D, 25.11.): Paar-Korrektur je Rig UND Hut in Pixeln nach OBEN,
+	# gemessen mit hut_messung.gd (10 Ausreisser, alle zu tief). Ein pauschaler
+	# Rig-Wert traf die Hute nicht gleichzeitig (6px->22, 9px->29 Ausreisser).
+	# Werte = diff zum Mittel (4.02) auf null gezogen.
+	3: {13: 9.0, 18: 3.0, 24: 3.0},
+	7: {13: 12.0},
+	8: {2: 9.0, 6: 10.0, 7: 8.0, 17: 8.0,
+		  1: 3.0, 5: 3.0, 8: 3.0, 9: 3.0, 24: 3.0},
+	13: {13: 8.0},
+	5: {13: 9.0, 18: 3.0, 24: 3.0},
+	12: {7: 3.0, 24: 3.0},
+	17: {13: 6.0},
+}
+
 # v1.54: Koerperteile (Anstecker, Rucksack, Schulterplatten) werden NICHT auf
 # den Kopf gesetzt - sie benutzen ihre absoluten Koordinaten im 64x64-Raster.
 # Vorher landeten sie per Kopf-Metrik im Gesicht.
@@ -465,8 +501,31 @@ const FIXED_HATS := [15, 16, 22]
 static var EYE_REG: Dictionary = {}
 static var _eye_last: Array = []
 
-const RIG_HAT_ADJ := { 7: 4.0, 8: 3.0, 9: 4.0, 10: 4.0,
-	11: 0.0, 12: 0.0, 13: 0.0, 14: 0.0, 15: 0.0, 16: 0.0 }
+# v1.80 (D): Sitzhoehe des Hutes je Rig, in Pixeln (positiv = Hut tiefer).
+# Quelle: Messung mit scripts/tools/hut_messung.gd (371 Kombis, Hut-Auflagekante
+# gegen Kopfoberkante). Die Tabelle deckte vorher nur die Rigs 7-16 ab, die
+# Rigs 0-6 und 17-19 fielen auf 0.0 - dort sassen die Huete zu hoch.
+# Nachjustiert wurden ausschliesslich die Rigs, die die Messung als Ausreisser
+# gemeldet hat (mittlerer Fehler je Rig in Klammern). Rigs ohne Messfehler
+# bleiben unveraendert, damit intakte Kombinationen nicht kaputtgehen.
+const RIG_HAT_ADJ := {
+	3: 4.0 + 7.40,    # ROBOTER        (+7,40)
+	5: 4.0 + 7.65,    # MARS-MARSCHALL (+7,65)
+	7: 4.0 + 11.10,   # WIKINGER       (+11,10)
+	# ALIEN: 9 von 25 Hueten sassen im Schnitt 12,12 px zu hoch. Der Alien hat
+	# einen runden Kopf ohne Ohren - die Kopfoberkante liegt hoeher als bei den
+	# anderen Rigs, deshalb rutschte der Hut nach oben.
+	8: 3.0 + 12.12,   # ALIEN          (+12,12)
+	9: 4.0,
+	10: 4.0,
+	11: 0.0 + 6.90,   # EISENKARDINAL  (+6,90)
+	12: 0.0 + 7.65,   # ONI-FELDHERR   (+7,65)
+	13: 0.0 + 8.90,   # EWIGER HERRSCHER (+8,90)
+	14: 0.0,
+	15: 0.0 + 6.90,   # FROSTBEIL      (+6,90)
+	16: 0.0,
+	19: 0.0 + 27.90,  # NINJA-STURMPANZER (+27,90)
+}
 
 
 static func _img_top(img: Image) -> int:
@@ -523,11 +582,45 @@ static func _hat_place(hat: int, head: Dictionary, scale_mul: float, rig: int, s
 	var eye_top: float = float(head.get("eye_top", top_ref + 8.0))
 	var hh: float = float(sy1 - sy0 + 1)
 	if hat in FLOAT_HATS:
-		var dy_f: float = -2.0
+		# v1.80 (D): Paar-Korrektur gilt auch fuer Schwimm-Huete (Anstecker).
+		var dy_f: float = -2.0 - float(RIG_HUT_FIX.get(rig, {}).get(hat, 0.0))
 		if float(sy0) + dy_f < 1.0:
 			dy_f = 1.0 - float(sy0)
 		return {"s": 1.0, "dx": dx, "dy": dy_f, "ziel": dy_f}
-	var ziel: float = minf(top_ref + float(seat[0]), eye_top - 2.0)
+	# v1.80 (D, Nutzerbefund "Alien mit Wollmuetze verbuggt"): Vorher wurde der
+	# Hut hart auf "2 px ueber der Augenoberkante" gezogen. Bei Skins mit sehr
+	# grossen, weit oben sitzenden Augen (ALIEN, WIKINGER, ROBOTER, ONI) liegt
+	# diese Grenze hoeher als der Wuenschentz, der Hut schwebte also ueber dem
+	# Kopf. Jetzt gilt: Wunschsitz gewinnt. Reicht der Platz bis zu den Augen
+	# nicht, wird der Hut KLEINER statt nach oben geschoben - so bleibt er auf
+	# dem Schaedel und verdeckt die Augen nicht.
+	# v1.80 (D): gemessene Sitzkorrektur je Rig (scripts/tools/hut_messung.gd).
+	# Positiver Wert = der Hut sass im Schnitt so viele Pixel zu TIEF, wird also
+	# angehoben. Nur Rigs mit Messausreissern stehen drin - alle anderen bleiben
+	# unangetastet, damit intakte Kombinationen nicht kaputtgehen.
+	# v1.80 (D): ENTSCHEIDENDER FIX. Die Hutgroesse haengt bisher nur an der
+	# KopfBREITE (s oben). Der ALIEN hat aber einen sehr flachen Kopf: top=14,
+	# Augen bei 23 - nur 9 px hoch, waehrend die Standardfigur ~13 px hat. Die
+	# Huete wurden deshalb jedes Mal von der Augenkante (eye_top - 2) gekappt und
+	# sassen schief bzw. schnitten die Augen an. Jetzt geht die KopfHOEHE in die
+	# Skalierung ein. Beleg: [HAT][SONDE] rig=8 hut=1 top=14.0 eye=23.0 ziel=21.0
+	var kopf_hoehe: float = eye_top - top_ref
+	if kopf_hoehe > 2.0:
+		s *= clampf(kopf_hoehe / 13.0, 0.55, 1.0)
+	# v1.80 (D): gemessene PAAR-Korrektur je Rig UND Hut (hut_messung 25.11.:
+	# 10 Ausreisser, alle positiv = Hut sitzt zu tief).positiver Wert = Pixel
+	# nach OBEN. Schlaegt RIG_HAT_FIX (nur je Rig), wenn das Paar drinsteht.
+	var fix: float = float(RIG_HUT_FIX.get(rig, {}).get(hat, RIG_HAT_FIX.get(rig, 0.0)))
+	var ziel_wunsch: float = top_ref + float(seat[0]) - fix
+	var ziel_max: float = eye_top - 2.0
+	var ziel: float = ziel_wunsch
+	if ziel_wunsch > ziel_max and ziel_max > top_ref:
+		var platz: float = ziel_max - top_ref
+		var noetig: float = ziel_wunsch - top_ref
+		s = clampf(s * (platz / maxf(0.01, noetig)), 0.55, s)
+		ziel = ziel_max
+		print("[HAT][KOPF] hut=%d rig=%d verkleinert=true skala=%.2f grund=augen_zu_hoch" % [
+			hat, rig, s])
 	if ziel <= 0.0:
 		ziel = 1.0
 	if ziel - hh * s < 1.0:
@@ -535,6 +628,11 @@ static func _hat_place(hat: int, head: Dictionary, scale_mul: float, rig: int, s
 		print("[HAT][SCHRUMPF] hut=%d rig=%d ziel=%.1f hoehe=%.0f skala=%.2f grund=bildrand" % [
 			hat, rig, ziel, hh, s])
 	var dy: float = ziel - ((float(sy1) - NOM_CONTACT) * s + NOM_CONTACT)
+	# v1.80: Beweis-Log - kommt der Aufruf mit dem richtigen Rig an, und was
+	# macht die Formel daraus?
+	if rig == 8 and hat in [1, 5]:
+		print("[HAT][SONDE] rig=%d hut=%d top=%.1f eye=%.1f seat=%.1f ziel=%.1f dy=%.1f sy0=%d sy1=%d" % [
+			rig, hat, top_ref, eye_top, float(seat[0]), ziel, dy, sy0, sy1])
 	return {"s": s, "dx": dx, "dy": dy, "ziel": ziel}
 
 
@@ -798,7 +896,7 @@ static func _make_player_rig(idx: int, shirt: Color = Color(0.20, 0.60, 1.0), pa
 	# v1.55: PANZERHELD behaelt seinen Helm - bei ihm wird nichts entfernt,
 	# die Huete werden stattdessen auf den Helm gesetzt.
 	var bare: bool = hat > 0 and idx != 1
-	var img: Image = _rig_body(idx, shirt, pants, noweapon, bare)
+	var img: Image = GenCharactersB._rig_body(idx, shirt, pants, noweapon, bare)
 	# v1.39 C: Hut auf die GEMESSENE Kopfform dieses Skins setzen.
 	# v1.44 (X1): Kopfform und Hut-Ebene werden zwischengespeichert - die
 	# Messung (get_pixel-Schleifen) und das bilineare Umrechnen kosteten je
@@ -843,380 +941,6 @@ static func _make_player_rig(idx: int, shirt: Color = Color(0.20, 0.60, 1.0), pa
 			float(head.get("eye_top", 0.0)), float(head.get("eye_bot", 0.0))])
 	_aa = false
 	return ImageTexture.create_from_image(img)
-
-
-# v1.44 (X1): Rig-Koerper ohne Hut, einmal je (Rig, Farbe, Waffe).
-static func _rig_body(idx: int, shirt: Color, pants: Color, noweapon: bool, bare_head: bool = false) -> Image:
-	var key := "%d_%d_%d_%s_%s" % [idx, shirt.to_rgba32(), pants.to_rgba32(), str(noweapon), str(bare_head)]
-	if _rig_body_cache.has(key):
-		return (_rig_body_cache[key] as Image).duplicate()
-	_eye_last = []
-	# Runde 42: SKINS sind komplette Charakter-Looks UND nehmen die gewaehlte
-	# Spielerfarbe an - Farbe x Haut x Skin sind frei kombinierbar.
-	_aa = true
-	var img = _new_img(64, 64)
-	var skin := Color(0.95, 0.75, 0.55)
-	var hair := Color(0.45, 0.25, 0.10)
-	var gun := Color(0.25, 0.25, 0.30)
-	match idx:
-		1:
-			# PANZERHELD: Panzerung in der Spielerfarbe, Helm mit Visier
-			var armor := shirt.lerp(Color(0.45, 0.50, 0.60), 0.28)
-			var armor_dark := armor.darkened(0.30)
-			_outlined_ellipse(img, 32, 36, 15, 14, armor, 3)
-			_outlined_ellipse(img, 17, 30, 7, 9, armor_dark, 3)
-			_outlined_ellipse(img, 47, 30, 7, 9, armor_dark, 3)
-			if not bare_head:
-				# Helm + Visier: weichen dem gewaehlten Hut
-				_outlined_disc(img, 32, 21, 11, armor_dark, 3)
-				_rect(img, 23, 18, 18, 6, Color(0.12, 0.16, 0.24))
-			else:
-				_outlined_disc(img, 32, 21, 10, skin, 3)
-			_disc(img, 27, 21, 2, Color(1.0, 0.86, 0.30))
-			_disc(img, 37, 21, 2, Color(1.0, 0.86, 0.30))
-			_eye_last = [Vector2(27, 21), Vector2(37, 21)]
-			_disc(img, 32, 36, 4, Color(1.0, 0.82, 0.22))
-			_outlined_ellipse(img, 26, 47, 4, 8, pants, 2)
-			_outlined_ellipse(img, 38, 47, 4, 8, pants, 2)
-			_rect(img, 40, 28, 20, 8, OUTLINE)
-			_rect(img, 41, 29, 18, 6, gun)
-			_rect(img, 55, 27, 5, 10, OUTLINE)
-			_rect(img, 56, 28, 3, 8, gun)
-		2:
-			# NINJA: dunkle Stoffe, Schal in der Spielerfarbe
-			var ninja := shirt.darkened(0.62)
-			_outlined_ellipse(img, 32, 36, 12, 14, ninja, 3)
-			_outlined_ellipse(img, 26, 47, 4, 8, pants.darkened(0.5), 2)
-			_outlined_ellipse(img, 38, 47, 4, 8, pants.darkened(0.5), 2)
-			_outlined_disc(img, 32, 22, 11, Color(0.18, 0.20, 0.28), 3)
-			_rect(img, 22, 21, 20, 5, Color(0.92, 0.92, 0.96))
-			_tri(img, Vector2(48.0, 26.0), Vector2(61.0, 42.0), Vector2(46.0, 33.0), shirt)
-			_rect(img, 21, 29, 22, 5, shirt)
-			_rect(img, 20, 30, 3, 3, shirt.darkened(0.15))
-			_tri(img, Vector2(24, 33), Vector2(30, 33), Vector2(26, 38), shirt.darkened(0.10))
-			_rect(img, 40, 30, 20, 4, OUTLINE)
-			_rect(img, 41, 31, 18, 2, Color(0.82, 0.86, 0.92))
-		3:
-			# ROBOTER: Metall mit Leuchtkern in der Spielerfarbe
-			var metal := Color(0.68, 0.72, 0.80).lerp(shirt, 0.40)
-			_outlined_ellipse(img, 32, 36, 13, 14, shirt, 3)
-			_outlined_ellipse(img, 26, 47, 4, 8, pants.lerp(metal, 0.15), 2)
-			_outlined_ellipse(img, 38, 47, 4, 8, pants.lerp(metal, 0.15), 2)
-			_outlined_disc(img, 32, 21, 12, metal.lightened(0.12), 3)
-			_rect(img, 24, 18, 16, 6, shirt)
-			# v1.61 (D5): Der Roboter hatte gar keine Augen - im Visier zwei
-			# Leuchtpunkte, damit das Hutgate "Augen sichtbar" messen kann.
-			_disc(img, 27, 21, 2.0, Color(0.55, 0.95, 1.0))
-			_disc(img, 37, 21, 2.0, Color(0.55, 0.95, 1.0))
-			_px(img, 27, 21, Color(1, 1, 1))
-			_px(img, 37, 21, Color(1, 1, 1))
-			_eye_last = [Vector2(27, 21), Vector2(37, 21)]
-			# v1.54: Antenne 2 px tiefer - die Kugel lag bei y=3 mit Radius 4
-			# ueber den Bildrand und war oben abgeschnitten.
-			_rect(img, 31, 5, 3, 8, Color(0.45, 0.50, 0.60))
-			_disc(img, 32, 5, 3.6, shirt.lightened(0.3))
-			_disc(img, 32, 36, 6, shirt.lightened(0.25))
-			_disc(img, 30, 34, 2, Color(1, 1, 1))
-			_outlined_ellipse(img, 20, 32, 5, 8, metal.darkened(0.15), 3)
-			_outlined_ellipse(img, 44, 32, 5, 8, metal.darkened(0.15), 3)
-			_rect(img, 40, 28, 20, 8, OUTLINE)
-			_rect(img, 41, 29, 18, 6, gun)
-			_rect(img, 55, 27, 5, 10, OUTLINE)
-			_rect(img, 56, 28, 3, 8, gun)
-		6:
-			# v1.46 (G2): GEIST neu - schwebender Saum (keine Beine),
-			# transparenter Unterkoerper (Alpha-Verlauf), leuchtende Augen,
-			# Kette am Arm. Erkennbar auch ohne Farbe.
-			var sheet := shirt.lerp(Color(0.88, 0.94, 1.0), 0.30)
-			var sheet_d := sheet.darkened(0.22)
-			# Schultern / Oberkoerper
-			_outlined_ellipse(img, 32, 30, 14, 12, sheet, 3)
-			# Kopf mit Kapuze, leicht nach vorn geneigt
-			_outlined_ellipse(img, 32, 21, 10, 10, sheet.lightened(0.08), 3)
-			# Gesichtsöffnung
-			_ellipse(img, 32, 22, 6, 6, Color(0.07, 0.08, 0.13), true)
-			# leuchtende Augen (Kerne + Hof)
-			_disc(img, 29, 21, 2.6, Color(0.45, 0.95, 1.0, 0.45), true)
-			_disc(img, 35, 21, 2.6, Color(0.45, 0.95, 1.0, 0.45), true)
-			_px(img, 29, 21, Color(0.85, 1.0, 1.0))
-			_px(img, 35, 21, Color(0.85, 1.0, 1.0))
-			_eye_last = [Vector2(29, 21), Vector2(35, 21)]
-			_px(img, 28, 21, Color(0.55, 0.98, 1.0))
-			_px(img, 34, 21, Color(0.55, 0.98, 1.0))
-			# Arme als Zipfel
-			_outlined_ellipse(img, 18, 32, 4, 7, sheet, 2)
-			_outlined_ellipse(img, 46, 32, 4, 7, sheet, 2)
-			# Kette am linken Arm (dunkle Glieder)
-			for k in range(4):
-				_disc(img, 15 - k, 39 + k, 1.6, Color(0.55, 0.58, 0.66), true)
-				_px(img, 15 - k, 39 + k, Color(0.72, 0.76, 0.84))
-			# schwebender Saum: Unterkoerper laeuft nach unten aus (Alpha-Verlauf)
-			for y in range(35, 59):
-				var p: float = float(y - 35) / 24.0
-				var a: float = clampf(0.92 - p * 0.92, 0.0, 0.92)
-				var halb: float = 13.0 + p * 6.0 - (p * p) * 5.0
-				var wob: float = sin(p * 9.0) * 1.6
-				for x in range(32 - int(halb + wob), 32 + int(halb + wob) + 1):
-					_px_blend(img, x, y, Color(sheet.r, sheet.g, sheet.b, a))
-			# welliger Saum als Silhouette (unten dunkler Rand)
-			for k in range(5):
-				var sx: int = 20 + k * 6
-				var sy: int = 54 + int(sin(float(k) * 1.4) * 2.0)
-				_px_blend(img, sx, sy, Color(sheet_d.r, sheet_d.g, sheet_d.b, 0.55))
-				_px_blend(img, sx + 1, sy + 1, Color(sheet_d.r, sheet_d.g, sheet_d.b, 0.35))
-		4:
-			# COMIC-HELD: Umhang + Muskel in der Spielerfarbe
-			_tri(img, Vector2(20.0, 26.0), Vector2(44.0, 26.0), Vector2(40.0, 50.0), shirt.darkened(0.22))
-			_tri(img, Vector2(44.0, 26.0), Vector2(20.0, 26.0), Vector2(24.0, 50.0), shirt.darkened(0.22))
-			_outlined_ellipse(img, 32, 36, 13, 13, shirt, 3)
-			_disc(img, 32, 34, 4, Color(1.0, 0.88, 0.25))
-			_outlined_ellipse(img, 26, 47, 4, 8, pants, 2)
-			_outlined_ellipse(img, 38, 47, 4, 8, pants, 2)
-			_outlined_disc(img, 32, 22, 10, skin, 3)
-			_ellipse(img, 32, 16, 11, 6, Color(0.95, 0.78, 0.28), true)
-			_rect(img, 34, 27, 7, 2, OUTLINE)
-			_outlined_ellipse(img, 19, 32, 4, 7, skin, 2)
-			_outlined_ellipse(img, 45, 32, 4, 7, skin, 2)
-			_rect(img, 40, 28, 20, 8, OUTLINE)
-			_rect(img, 41, 29, 18, 6, gun)
-			_rect(img, 55, 27, 5, 10, OUTLINE)
-			_rect(img, 56, 28, 3, 8, gun)
-		5:
-			# MARS-MARSCHALL: weisser Anzug mit Farbakzenten
-			var suit := Color(0.90, 0.92, 0.96).lerp(shirt, 0.68)
-			_outlined_ellipse(img, 32, 36, 13, 14, suit, 3)
-			_outlined_ellipse(img, 26, 47, 4, 8, pants, 2)
-			_outlined_ellipse(img, 38, 47, 4, 8, pants, 2)
-			_outlined_disc(img, 32, 21, 12, suit, 3)
-			_ellipse(img, 35, 22, 8, 6, Color(0.35, 0.72, 0.88), true)
-			_px(img, 33, 22, Color(1, 1, 1, 0.85))
-			# v1.61 (D5): Augen fehlten komplett (Gesicht war eine Flaeche).
-			_eye_pair(img, 28.0, 36.0, 22.0, "normal", Color(0.14, 0.30, 0.55))
-			_rect(img, 31, 5, 3, 8, Color(0.60, 0.64, 0.72))
-			_disc(img, 32, 5, 3, shirt)
-			_rect(img, 16, 26, 7, 16, OUTLINE)
-			_rect(img, 17, 27, 5, 14, Color(0.55, 0.80, 0.92))
-			_rect(img, 26, 30, 12, 3, shirt)
-			_rect(img, 40, 28, 20, 8, OUTLINE)
-			_rect(img, 41, 29, 18, 6, gun)
-			_rect(img, 55, 27, 5, 10, OUTLINE)
-			_rect(img, 56, 28, 3, 8, gun)
-		7:
-			# v1.46 (G1): WIKINGER neu gezeichnet - Helm mit Hoernern, Bart als
-			# eigene Silhouette (nicht als Fleck), Schulterfell, Axt am Guertel.
-			# Der Helm bleibt unten offen genug, dass Huete weiter passen.
-			var fur := shirt.lerp(Color(0.46, 0.34, 0.22), 0.45)
-			var wood := Color(0.62, 0.42, 0.20)
-			var wood_d := Color(0.38, 0.24, 0.10)
-			var helm := Color(0.66, 0.70, 0.78)
-			var helm_d := Color(0.40, 0.44, 0.52)
-			var bart := Color(0.74, 0.36, 0.14)
-			# Holzschild auf dem Ruecken (hinter dem Koerper)
-			_outlined_disc(img, 50, 40, 9.0, wood, 3)
-			_draw_ring(img, 50.0, 40.0, 7.4, 7.4, wood_d, 1.2)
-			_disc(img, 50, 40, 2.0, Color(0.80, 0.82, 0.86))
-			# breite Schultern
-			_outlined_ellipse(img, 32, 40, 15, 9, shirt, 3)
-			# Schulterfell (zottelig, als Silhouette ueber den Schultern)
-			_ellipse(img, 32, 33, 16, 6, fur.darkened(0.18), true)
-			for i in range(7):
-				var fx: int = 18 + i * 5
-				_disc(img, fx, 31 + (i % 2), 2.6, fur, true)
-				_thick_line(img, Vector2(fx, 31), Vector2(fx - 1, 35), 1.2, fur.darkened(0.10))
-			# Arme
-			_outlined_ellipse(img, 17, 41, 4, 7, shirt.darkened(0.15), 2)
-			_outlined_ellipse(img, 47, 41, 4, 7, shirt.darkened(0.15), 2)
-			# Beine (breit, fest)
-			_outlined_ellipse(img, 26, 52, 5, 7, pants.darkened(0.2), 2)
-			_outlined_ellipse(img, 38, 52, 5, 7, pants.darkened(0.2), 2)
-			_rect(img, 21, 57, 8, 4, OUTLINE)
-			_rect(img, 35, 57, 8, 4, OUTLINE)
-			# Axt am Guertel (Griff schraeg, Kopf links)
-			_rect(img, 44, 40, 3, 12, Color(0.42, 0.28, 0.14))
-			_tri(img, Vector2(40, 40), Vector2(50, 38), Vector2(47, 47), Color(0.78, 0.80, 0.86))
-			_tri(img, Vector2(50, 38), Vector2(42, 41), Vector2(49, 46), Color(0.58, 0.60, 0.68))
-			# Kopf
-			_outlined_disc(img, 32, 24, 10, Color(0.90, 0.72, 0.54), 3)
-			# Bart als Silhouette: breit unter dem Gesicht, zulaufend
-			_tri(img, Vector2(22, 24), Vector2(42, 24), Vector2(32, 40), bart)
-			_tri(img, Vector2(24, 27), Vector2(40, 27), Vector2(32, 36), bart.lightened(0.12))
-			# Schnauzer ueber dem Bart
-			_rect(img, 27, 23, 10, 2, bart.darkened(0.18))
-			# v1.54: Helm + Hoerner weichen dem gewaehlten Hut
-			if not bare_head:
-				_ellipse(img, 32, 15, 11, 6.5, helm, true)
-				_draw_ring(img, 32.0, 15.0, 11.0, 6.5, helm_d, 1.4)
-				_rect(img, 31, 15, 3, 6, helm_d)
-				_rect(img, 24, 19, 17, 2, helm_d)
-				_thick_line(img, Vector2(21, 13), Vector2(13, 8), 2.6, Color(0.94, 0.92, 0.84))
-				_thick_line(img, Vector2(13, 8), Vector2(10, 3), 2.0, Color(0.94, 0.92, 0.84))
-				_thick_line(img, Vector2(43, 13), Vector2(51, 8), 2.6, Color(0.94, 0.92, 0.84))
-				_thick_line(img, Vector2(51, 8), Vector2(54, 3), 2.0, Color(0.94, 0.92, 0.84))
-				_disc(img, 10, 3, 1.6, Color(0.86, 0.84, 0.76))
-				_disc(img, 54, 3, 1.6, Color(0.86, 0.84, 0.76))
-			else:
-				_ellipse(img, 32, 17, 10, 5.5, hair, true)
-		8:
-			# v1.41 (S3): ALIEN neu - Birnenkopf (Breite 20 px, Oberkante y=14),
-			# zwei grosse ovale Augen (asymmetrisch), EINE Antenne, schlanker
-			# Koerper, 3-Finger-Haende, digitigrade Beine. Keine Fluigel.
-			var al := shirt
-			var al_d := shirt.darkened(0.22)
-			var al_akz := shirt.lerp(Color(0.40, 0.78, 0.46), 0.55)
-			# digitigrade Beine (Knick nach hinten)
-			_thick_line(img, Vector2(28, 44), Vector2(24, 52), 3.0, al_d)
-			_thick_line(img, Vector2(24, 52), Vector2(27, 60), 3.0, al_d)
-			_thick_line(img, Vector2(36, 44), Vector2(40, 52), 3.0, al_d)
-			_thick_line(img, Vector2(40, 52), Vector2(37, 60), 3.0, al_d)
-			_rect(img, 23, 58, 7, 3, OUTLINE)
-			_rect(img, 34, 58, 7, 3, OUTLINE)
-			# schlanker Koerper
-			_outlined_ellipse(img, 32, 40, 8, 12, shirt, 3)
-			_ellipse(img, 32, 42, 5, 8, shirt.lightened(0.10), true)
-			# Arme mit drei Fingern
-			_thick_line(img, Vector2(26, 34), Vector2(18, 42), 2.6, shirt.darkened(0.30))
-			_thick_line(img, Vector2(38, 34), Vector2(46, 42), 2.6, shirt.darkened(0.30))
-			for k in range(3):
-				_disc(img, 16 + k * 2, 45 - k, 1.4, al, true)
-				_disc(img, 48 - k * 2, 45 - k, 1.4, al, true)
-			# Birnenkopf: unten schmal, oben breit
-			_outlined_ellipse(img, 32, 26, 10, 11, al, 3)
-			_ellipse(img, 32, 20, 9, 6, al.lightened(0.08), true)
-			_rect(img, 26, 17, 12, 2, al_akz)      # Art-Akzent (gruener Streifen)
-			# zwei grosse ovale Augen, absichtlich asymmetrisch
-			_ellipse(img, 27, 24, 4.2, 5.4, Color(0.06, 0.06, 0.10))
-			_ellipse(img, 37, 23, 3.4, 4.4, Color(0.06, 0.06, 0.10))
-			_eye_last = [Vector2(27, 24), Vector2(37, 23)]
-			_disc(img, 26, 22, 1.4, Color(0.95, 0.98, 0.55), true)
-			_disc(img, 36, 21, 1.1, Color(0.95, 0.98, 0.55), true)
-			# EINE Antenne
-			_thick_line(img, Vector2(32, 15), Vector2(34, 6), 1.8, al_d)
-			_disc(img, 34, 5, 2.4, Color(0.95, 0.80, 0.30))
-		9:
-			# v1.41 (S3): SPINNENMANN neu - geduckt, vier Beine aus dem Rumpf,
-			# zwei Arme, Hinterleib nach hinten. Kopf frei und klar getrennt.
-			# Kopf: Breite 18 px, Oberkante y=14.
-			var spin := shirt.lerp(Color(0.62, 0.12, 0.18), 0.35)
-			var spin_d := shirt.darkened(0.40)
-			var spin_l := shirt.lerp(Color(0.82, 0.28, 0.30), 0.30)
-			# vier Spinnenbeine (aus dem Rumpf, nach unten ausgestellt)
-			_thick_line(img, Vector2(28, 32), Vector2(8, 42), 3.0, spin_d)
-			_thick_line(img, Vector2(8, 42), Vector2(4, 56), 3.0, spin_d)
-			_thick_line(img, Vector2(28, 38), Vector2(12, 52), 3.0, spin_d)
-			_thick_line(img, Vector2(12, 52), Vector2(14, 62), 3.0, spin_d)
-			_thick_line(img, Vector2(38, 38), Vector2(52, 52), 3.0, spin_d)
-			_thick_line(img, Vector2(52, 52), Vector2(50, 62), 3.0, spin_d)
-			# v1.54: rechtes Bein 3 px eingerueckt - lag mit 3 px Strichstärke
-			# ueber den rechten Bildrand (x=63) und wurde abgeschnitten.
-			_thick_line(img, Vector2(38, 32), Vector2(55, 44), 3.0, spin_d)
-			_thick_line(img, Vector2(55, 44), Vector2(59, 56), 3.0, spin_d)
-			# Hinterleib nach hinten (rechts)
-			_outlined_ellipse(img, 46, 46, 8, 7, shirt, 3)
-			_ellipse(img, 46, 46, 4, 3, shirt.lightened(0.12), true)
-			# Rumpf (geduckt, breiter als hoch)
-			_outlined_ellipse(img, 31, 42, 9, 8, shirt, 3)
-			# zwei Arme
-			_outlined_ellipse(img, 20, 40, 3.4, 6, spin_l, 2)
-			_outlined_ellipse(img, 40, 40, 3.4, 6, spin_l, 2)
-			# Kopf (frei, vom Rumpf getrennt)
-			_outlined_disc(img, 31, 24, 9, spin_l, 3)
-			_ellipse(img, 28, 23, 3.0, 4.0, Color(0.98, 0.98, 1.0))
-			_ellipse(img, 35, 23, 3.0, 4.0, Color(0.98, 0.98, 1.0))
-			_disc(img, 28, 24, 1.2, OUTLINE)
-			_disc(img, 35, 24, 1.2, OUTLINE)
-		10:
-			# v1.41 (S3): ZOMBIE neu - aufrechter Gang, Kopf frei und MITTIG
-			# (kein Haar-Klumpen, keine offene Schaedeldecke), Arme haengen
-			# seitlich, zerrissenes Hemd, ein Bein nachgezogen.
-			# Kopf: Breite 20 px, Oberkante y=13.
-			var zskin := Color(0.56, 0.72, 0.42)
-			var zcloth := shirt.lerp(Color(0.44, 0.42, 0.32), 0.30)
-			# Beine: eines normal, eines nachgezogen (laenger, schraeg)
-			_outlined_ellipse(img, 28, 52, 4.4, 8, pants, 2)
-			_thick_line(img, Vector2(38, 44), Vector2(41, 56), 4.0, pants.darkened(0.20))
-			_rect(img, 38, 57, 8, 3, OUTLINE)
-			_rect(img, 24, 59, 8, 3, OUTLINE)
-			# Arme haengen seitlich (nicht nach vorn)
-			_outlined_ellipse(img, 19, 40, 3.6, 9, zskin, 2)
-			_outlined_ellipse(img, 45, 40, 3.6, 9, zskin.darkened(0.10), 2)
-			_disc(img, 19, 50, 3.2, zskin)
-			_disc(img, 45, 50, 3.2, zskin.darkened(0.10))
-			# Rumpf im zerrissenen Hemd (ausgefranste Unterkante)
-			_outlined_ellipse(img, 32, 36, 12, 13, zcloth, 3)
-			for k in range(5):
-				_tri(img, Vector2(21 + k * 5, 44), Vector2(24 + k * 5, 44), Vector2(22 + k * 5, 50), zcloth)
-			_rect(img, 27, 32, 4, 3, zskin)      # Loch im Hemd
-			_rect(img, 35, 38, 5, 3, zskin)
-			# Kopf: frei, mittig, ohne Haare
-			_outlined_disc(img, 32, 23, 10, zskin, 3)
-			_rect(img, 28, 27, 9, 1, OUTLINE)
-			_px(img, 32, 26, zskin.darkened(0.3))
-		11:
-			# v1.41 (N5): EISENKARDINAL / Templer - weisse Surcoate in Spielerfarbe,
-			# rotes Wappen, Kettenkapuze, Streitkolben.
-			img.blit_rect(GenConcepts._make_concept({
-				"cloth": shirt, "legs_col": pants, "metal": Color(0.72, 0.74, 0.80),
-				"accent": Color(0.78, 0.12, 0.14), "face": "human", "gear": ("none" if bare_head else "hood"),
-				"torso": "plate", "shoulder": "pads", "weapon": ("none" if noweapon else "mace"), "legs": "normal"}).get_image(),
-				Rect2i(0, 0, 64, 64), Vector2i(0, 0))
-		12:
-			# v1.41 (N5): ONI-FELDHERR / Blauer Oni - Maske mit Hauern, Platte,
-			# Stachelschultern, breiter Stand, keine Waffe (Klauen).
-			img.blit_rect(GenConcepts._make_concept({
-				"cloth": shirt, "legs_col": pants, "metal": Color(0.56, 0.66, 0.86),
-				"accent": Color(0.34, 0.56, 0.86), "face": "oni", "gear": ("none" if bare_head else "horns"),
-				"torso": "plate", "shoulder": "spikes", "weapon": "none", "legs": "wide"}).get_image(),
-				Rect2i(0, 0, 64, 64), Vector2i(0, 0))
-		13:
-			# v1.41 (N5): EWIGER HERRSCHER / Anubis-Priester - Schakelkopf,
-			# dunkle Robe, goldener Stab.
-			img.blit_rect(GenConcepts._make_concept({
-				"cloth": shirt, "legs_col": pants, "metal": Color(0.90, 0.75, 0.25),
-				"accent": Color(0.55, 0.88, 1.0), "skin": Color(0.32, 0.30, 0.38), "face": "grim", "gear": "anubis",
-				"torso": "robe", "weapon": ("none" if noweapon else "staff"), "legs": "robe"}).get_image(),
-				Rect2i(0, 0, 64, 64), Vector2i(0, 0))
-		14:
-			# v1.41 (N5): KAPITAEN ROST / Klassisch - Dreispitz, Umhang, Saeber.
-			img.blit_rect(GenConcepts._make_concept({
-				"cloth": shirt, "legs_col": pants, "metal": Color(0.80, 0.83, 0.88),
-				"accent": Color(0.92, 0.75, 0.20), "face": "human", "gear": ("none" if bare_head else "tricorn"),
-				"torso": "normal", "cloak": true, "weapon": ("none" if noweapon else "sabre"), "legs": "normal"}).get_image(),
-				Rect2i(0, 0, 64, 64), Vector2i(0, 0))
-		15:
-			# v1.41 (N5): FROSTBEIL / Fellkapuze - Fellkragen, Eisaxt, breiter Stand.
-			img.blit_rect(GenConcepts._make_concept({
-				"cloth": shirt, "legs_col": pants, "metal": Color(0.82, 0.86, 0.90),
-				"accent": Color(0.55, 0.80, 1.0), "face": "human", "gear": ("none" if bare_head else "hood"),
-				"torso": "plate", "shoulder": "fur", "weapon": ("none" if noweapon else "axe"), "legs": "wide"}).get_image(),
-				Rect2i(0, 0, 64, 64), Vector2i(0, 0))
-		16:
-			# v1.41 (N5): GRINSER / Joker-Maske - weiss geschminkt, gruenes
-			# Grinsen, Robe, Spielkarten.
-			img.blit_rect(GenConcepts._make_concept({
-				"cloth": shirt, "legs_col": pants, "metal": Color(0.10, 0.85, 0.35),
-				"accent": Color(0.10, 0.85, 0.35), "face": "paint", "gear": "none",
-				"torso": "robe", "weapon": ("none" if noweapon else "cards"), "legs": "robe"}).get_image(),
-				Rect2i(0, 0, 64, 64), Vector2i(0, 0))
-		_:
-			_outlined_ellipse(img, 32, 36, 12, 14, shirt, 3)
-			_outlined_ellipse(img, 26, 47, 4, 8, pants, 2)
-			_outlined_ellipse(img, 38, 47, 4, 8, pants, 2)
-			_outlined_disc(img, 32, 22, 10, skin, 3)
-			_ellipse(img, 32, 16, 11, 6, hair, true)
-			_rect(img, 40, 28, 20, 8, OUTLINE)
-			_rect(img, 41, 29, 18, 6, gun)
-			_rect(img, 55, 27, 5, 10, OUTLINE)
-			_rect(img, 56, 28, 3, 8, gun)
-	# v1.41 (S3b): Gesichter und Koerper-Shading vor der Hut-Montage
-	_face_pass(img, idx)
-	# v1.61: Konzept-Skins (11-16) zeichnen ihr Gesicht in GenConcepts._face.
-	if idx >= 11 and idx <= 16 and GenConcepts.LAST_EYES.size() == 2:
-		_eye_last = GenConcepts.LAST_EYES.duplicate()
-	_shade_body(img, shirt, pants)
-	if _eye_last.size() == 2:
-		EYE_REG[idx] = _eye_last.duplicate()
-	_rig_body_cache[key] = img.duplicate()
-	return img
 
 
 static func _make_hat_icon(idx: int, size: int) -> ImageTexture:

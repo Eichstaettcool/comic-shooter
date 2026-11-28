@@ -7,22 +7,30 @@ extends RefCounted
 #
 # 8 Segmente, Gewichte summieren auf 100. Gold-RTP = 0,92. v1.48: nur Gold/Diamanten.
 
-const BET_MIN := 100
+const BET_MIN := 1000
 const BET_MAX := 5000
 const SEGMENTS := 8
+const DIA_MAX := 5
 
-# key, gewicht (Summe 100), gold_mult (x Einsatz), gems, label, farbe
+# v1.70 (D1): ACHT Segmente, 45 Grad je Feld (die Zeichnung rechnete schon
+# immer mit 45 Grad - bei 6 Segmenten lagen deshalb Anzeige und Treffer
+# auseinander). Neu dabei: GOLD-Gewinne als Rueckfluss, und drei
+# UNTERSCHEIDBARE Nieten statt zwei identischer grauer Felder.
+#
+# Wert-Basis: "wert" gilt je 1 000 Gold Einsatz.
+#   art "gems" -> Diamanten, art "gold" -> Gold, art "miss*" -> nichts.
+# Gewichte summieren auf 100, RTP = 0,82 (unveraendert zum Stand davor):
+#   0,19*1 + 0,08*1,0 + 0,14*2 + 0,07*3 + 0,03*2,0 = 0,82
+# Kein Preis steht neben seinesgleichen (auch nicht ueber die Naht 7->0).
 const SLICES := [
-	# v1.48 (A2): NUR Gold und Diamanten - keine Skins, keine Huete.
-	# Gold-RTP bleibt 0,92 (Summe w*mult/100).
-	{ "key": "gold1",  "w": 30.0, "mult": 1.0,  "gems": 0, "label": "GOLD x1",    "farbe": "gold", "art": "gold" },
-	{ "key": "niete",  "w": 18.0, "mult": 0.0,  "gems": 0, "label": "NIETE",      "farbe": "grau", "art": "miss" },
-	{ "key": "gold2",  "w": 16.0, "mult": 2.0,  "gems": 0, "label": "GOLD x2",    "farbe": "gold", "art": "gold" },
-	{ "key": "gem1",   "w": 10.0, "mult": 0.0,  "gems": 1, "label": "DIAMANT 1",  "farbe": "blau", "art": "gems" },
-	{ "key": "gold5",  "w": 6.0,  "mult": 5.0,  "gems": 0, "label": "GOLD x5",    "farbe": "gold", "art": "gold" },
-	{ "key": "gem2",   "w": 8.0,  "mult": 0.0,  "gems": 2, "label": "DIAMANT 2",  "farbe": "blau", "art": "gems" },
-	{ "key": "gem3",   "w": 6.0,  "mult": 0.0,  "gems": 3, "label": "DIAMANT 3",  "farbe": "blau", "art": "gems" },
-	{ "key": "gem5",   "w": 6.0,  "mult": 0.0,  "gems": 5, "label": "DIAMANT 5",  "farbe": "blau", "art": "gems" },
+	{ "key": "miss_x",    "w": 20.0, "wert":    0.0, "label": "NIETE",       "farbe": "grau",  "art": "miss_x",    "kurz": "NIETE" },
+	{ "key": "d1",        "w": 19.0, "wert":    1.0, "label": "DIAMANT 1x",  "farbe": "blau",  "art": "gems",      "kurz": "+1" },
+	{ "key": "gold_1000", "w":  8.0, "wert": 1000.0, "label": "GOLD 1000",   "farbe": "gold",  "art": "gold",      "kurz": "+1000" },
+	{ "key": "miss_leer", "w": 12.0, "wert":    0.0, "label": "LEER",        "farbe": "grau2", "art": "miss_leer", "kurz": "LEER" },
+	{ "key": "d2",        "w": 14.0, "wert":    2.0, "label": "DIAMANT 2x",  "farbe": "blau",  "art": "gems",      "kurz": "+2" },
+	{ "key": "d3",        "w":  7.0, "wert":    3.0, "label": "DIAMANT 3x",  "farbe": "blau",  "art": "gems",      "kurz": "+3" },
+	{ "key": "miss_pech", "w": 17.0, "wert":    0.0, "label": "PECH",        "farbe": "grau3", "art": "miss_pech", "kurz": "PECH" },
+	{ "key": "gold_2000", "w":  3.0, "wert": 2000.0, "label": "GOLD 2000",   "farbe": "gold",  "art": "gold",      "kurz": "+2000" },
 ]
 
 
@@ -64,27 +72,45 @@ static func outcome_for(idx: int, bet: int) -> Dictionary:
 	if idx < 0 or idx >= SLICES.size():
 		return { "ok": false, "error": "bad_index" }
 	var s: Dictionary = SLICES[idx]
-	var win: int = int(round(float(s["mult"]) * float(bet)))
+	var art: String = str(s.get("art", "miss_x"))
+	var dia: int = 0
+	var gold_win: int = 0
+	if art == "gems":
+		dia = clampi(int(round(float(s["wert"]) * float(bet) / 1000.0)), 0, DIA_MAX)
+	elif art == "gold":
+		gold_win = int(round(float(s["wert"]) * float(bet) / 1000.0))
 	return {
 		"ok": true, "index": idx, "key": str(s["key"]), "label": str(s["label"]),
-		"win": win, "gems": int(s["gems"]), "error": "",
+		"art": art, "win": gold_win, "gems": dia, "error": "",
 	}
 
 
-static func spin(bet: int, gold: int, rng: RandomNumberGenerator) -> Dictionary:
-	# Ergebnis-Dictionary: ok, index, key, label, win, gems, gold_after, error
-	if bet < BET_MIN or bet > BET_MAX:
-		print("[WHEEL][FEHLER] einsatz=%d ausserhalb %d..%d" % [bet, BET_MIN, BET_MAX])
-		return { "ok": false, "error": "bad_bet", "gold_after": gold }
+static func spin(bet: int, gold: int, gems: int, rng: RandomNumberGenerator) -> Dictionary:
+	# Ergebnis-Dictionary: ok, index, key, label, gems, gold_after, gems_after, error
+	if bet < BET_MIN:
+		print("[WHEEL][FEHLER] einsatz=%d grund=unter_minimum (min %d)" % [bet, BET_MIN])
+		return { "ok": false, "error": "under_min", "gold_after": gold, "gems_after": gems }
+	if bet > BET_MAX:
+		print("[WHEEL][FEHLER] einsatz=%d grund=ueber_maximum (max %d)" % [bet, BET_MAX])
+		return { "ok": false, "error": "over_max", "gold_after": gold, "gems_after": gems }
+	if bet % 1000 != 0:
+		# v1.63 (D2): nur volle Tausender - aufrunden statt ablehnen
+		var auf: int = int(ceil(float(bet) / 1000.0)) * 1000
+		print("[WHEEL][EINSATZ] einsatz=%d aufgerundet=%d" % [bet, auf])
+		bet = auf
 	if bet > gold:
 		print("[WHEEL][FEHLER] zu_wenig_gold einsatz=%d gold=%d" % [bet, gold])
-		return { "ok": false, "error": "no_gold", "gold_after": gold }
+		return { "ok": false, "error": "no_gold", "gold_after": gold, "gems_after": gems }
 	var idx: int = pick_index(rng)
 	var out: Dictionary = outcome_for(idx, bet)
-	var after: int = gold - bet + int(out["win"])
-	out["gold_after"] = after
-	print("[WHEEL][SPIN] einsatz=%d gold=%d segment=%d key=%s gewinn=%d gems=%d gold_nachher=%d" % [
-		bet, gold, idx, str(out["key"]), int(out["win"]), int(out["gems"]), after])
+	var gold_gewinn: int = int(out.get("win", 0))
+	var gold_nachher: int = gold - bet + gold_gewinn
+	var dia_stand: int = gems + int(out["gems"])
+	out["gold_after"] = gold_nachher
+	out["gems_after"] = dia_stand
+	out["bet"] = bet
+	print("[WHEEL][SPIN] einsatz=%d segment=%s art=%s gold_gewinn=%d dia=%d gold_nachher=%d dia_stand=%d" % [
+		bet, str(out["key"]), str(out.get("art", "?")), gold_gewinn, int(out["gems"]), gold_nachher, dia_stand])
 	return out
 
 
@@ -94,43 +120,92 @@ static func odds_table() -> Array:
 	var out: Array = []
 	for i in range(SLICES.size()):
 		var s: Dictionary = SLICES[i]
+		var art: String = str(s.get("art", "miss_x"))
 		out.append({
-			"index": i, "key": str(s["key"]), "label": str(s["label"]),
-			"wert": (float(s["mult"]) if float(s["mult"]) > 0.0 else float(s["gems"])),
+			"index": i, "key": str(s["key"]), "label": str(s["label"]), "art": art,
+			"kurz": str(s.get("kurz", "")), "farbe": str(s.get("farbe", "grau")),
+			"wert": float(s["wert"]),
 			"chance": 100.0 * float(s["w"]) / total,
-			"mult": float(s["mult"]), "gems": int(s["gems"]),
+			"mult": 0.0,
+			"gems": int(s["wert"]) if art == "gems" else 0,
+			"gold": int(s["wert"]) if art == "gold" else 0,
 		})
 	return out
 
 
 static func rtp_gold() -> float:
+	# Erwartungswert je 1 000 Gold Einsatz, in Diamanten-Aequivalenten
+	# (1 Diamant = 1 000 Gold). Goldgewinne zaehlen mit wert/1000.
 	var total: float = _total_weight()
-	var rtp: float = 0.0
+	var ev: float = 0.0
 	for s in SLICES:
-		rtp += float(s["w"]) / total * float(s["mult"])
-	return rtp
+		var art: String = str(s.get("art", ""))
+		var anteil: float = float(s["w"]) / total
+		if art == "gems":
+			ev += anteil * float(s["wert"])
+		elif art == "gold":
+			ev += anteil * float(s["wert"]) / 1000.0
+	return ev
+
+
+static func win_chance() -> float:
+	# Anteil der Felder mit Gewinn in Prozent (fuer die Kopfzeile).
+	var total: float = _total_weight()
+	var win: float = 0.0
+	for s in SLICES:
+		if str(s.get("art", "")).begins_with("miss") == false:
+			win += float(s["w"])
+	return 100.0 * win / total
+
+
+static func miss_chance() -> float:
+	return 100.0 - win_chance()
+
+
+static func nachbar_kollisionen() -> Array:
+	# Prueft, ob zwei gleiche Preise nebeneinander liegen (auch ueber die Naht).
+	var out: Array = []
+	var n: int = SLICES.size()
+	for i in range(n):
+		var a: String = str(SLICES[i]["key"])
+		var b: String = str(SLICES[(i + 1) % n]["key"])
+		var ka: String = str(SLICES[i].get("art", ""))
+		var kb: String = str(SLICES[(i + 1) % n].get("art", ""))
+		if a == b or (ka.begins_with("miss") and kb.begins_with("miss")):
+			out.append({ "links": a, "rechts": b, "index": i })
+	return out
 
 
 static func simulate(n: int, bet: int) -> Dictionary:
-	# Z2: fester Seed -> reproduzierbar. Zaehlt je Segment, Treffer und Gold-RTP.
+	# Fester Seed -> reproduzierbar. Zaehlt je Segment, Nieten und den EV.
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 20261105
+	rng.seed = 20261113
 	var counts: Array = []
 	for i in range(SLICES.size()):
 		counts.append(0)
-	var total_win: int = 0
-	var total_bet: int = 0
+	var nieten: int = 0
+	var total_dia: int = 0
+	var total_gold: int = 0
+	var max_dia: int = 0
 	for _i in range(n):
 		var idx: int = pick_index(rng)
 		counts[idx] = int(counts[idx]) + 1
-		total_bet += bet
-		total_win += int(round(float(SLICES[idx]["mult"]) * float(bet)))
-	var rtp: float = 0.0
-	if total_bet > 0:
-		rtp = float(total_win) / float(total_bet)
+		var o: Dictionary = outcome_for(idx, bet)
+		var d: int = int(o["gems"])
+		var gw: int = int(o.get("win", 0))
+		if d <= 0 and gw <= 0:
+			nieten += 1
+		total_dia += d
+		total_gold += gw
+		max_dia = maxi(max_dia, d)
+	var ev: float = 0.0
+	if n > 0:
+		# Rueckfluss je 1 000 Gold Einsatz, in Diamanten-Aequivalenten
+		ev = (float(total_dia) + float(total_gold) / 1000.0) * 1000.0 / (float(n) * float(bet))
 	return {
-		"n": n, "bet": bet, "counts": counts, "rtp": rtp,
-		"won": total_win, "wagered": total_bet,
+		"n": n, "bet": bet, "counts": counts, "rtp": ev, "ev": ev,
+		"won": total_dia, "won_gold": total_gold, "wagered": n * bet,
+		"nieten_pct": 100.0 * float(nieten) / float(maxi(1, n)), "max_dia": max_dia,
 	}
 
 

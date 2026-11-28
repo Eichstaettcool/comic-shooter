@@ -6,7 +6,7 @@ var host: Node = null
 
 # Spiegel von monster_ai.gd - Enum ist nicht ueber host erreichbar,
 # Reihenfolge muss identisch bleiben.
-enum MonsterType { GREEN, RED, BLUE, PURPLE, YELLOW, PINK, ORANGE, BOSS, BURROWER, GOLEM, PYRO, MARS_ALIEN, MARS_ROVER, ROBO_APE, BIG_FLOWER, MARS_DRONE, MARS_GUARD, ROBO_TIGER, VINE_TRAP, BOSS_MARS, BOSS_JUNGLE, BOSS_EARTH, MINI_EARTH, MINI_MARS, MINI_JUNGLE, VOLT_DRONE, VOLT_TROOPER, VOLT_SPIDER, BOSS_VOLT, VOLT_SPOOLER, MINI_VOLT, SPORENBRUT, SCHILD, HEROLD, SPORE }
+enum MonsterType { GREEN, RED, BLUE, PURPLE, YELLOW, PINK, ORANGE, BOSS, BURROWER, GOLEM, PYRO, MARS_ALIEN, MARS_ROVER, ROBO_APE, BIG_FLOWER, MARS_DRONE, MARS_GUARD, ROBO_TIGER, VINE_TRAP, BOSS_MARS, BOSS_JUNGLE, BOSS_EARTH, MINI_EARTH, MINI_MARS, MINI_JUNGLE, VOLT_DRONE, VOLT_TROOPER, VOLT_SPIDER, BOSS_VOLT, VOLT_SPOOLER, MINI_VOLT, SPORENBRUT, SCHILD, HEROLD, SPORE, MARS_BOMBER, MARS_WURM, MARS_POLYP, MARS_ZIELER, MARS_TITAN, VOLT_GRINDER, VOLT_KONDENSATOR, VOLT_WAECHTER, VOLT_GEIST, VOLT_UEBERLADER }
 
 
 func _mini_boss_pattern(delta: float, direction: Vector2, dist: float, spd_mult: float) -> void:
@@ -118,6 +118,11 @@ func _biome_boss(delta: float, direction: Vector2, dist: float, spd_mult: float)
 		host.start_hp = maxi(1, host.current_health)
 	if direction.x != 0.0:
 		host.sprite.flip_h = direction.x < 0.0
+	# v1.82 (B1): Die Biom-Bosse haben ihre Zustandsuhr NIE heruntergezaehlt.
+	# Dadurch blieben sie fuer immer in Zustand 0 (kein Anlauf, kein Beschwoeren)
+	# und das Phase-2-Muster stand nach der ersten Salve still. _boss_pattern und
+	# _mini_boss_pattern machen das seit jeher - hier fehlte die Zeile.
+	host.boss_timer -= delta
 	var rage: bool = host.current_health * 2 <= host.start_hp
 	var spd2: float = spd_mult * (1.45 if rage else 1.0)
 	match host.boss_state:
@@ -138,12 +143,24 @@ func _biome_boss(delta: float, direction: Vector2, dist: float, spd_mult: float)
 						for k in range(-1, 2):
 							var d3 := direction.rotated(float(k) * 0.30)
 							host.gm.call("spawn_banana", host.global_position + d3 * 50.0, d3, 2, 240.0)
+					MonsterType.BOSS_VOLT:
+						# v1.82 (A6): STROM-TYRANN Phase 1 - dichte Dreier-Salve.
+						# Vorher fiel Volt in den Erde-Zweig und schoss den
+						# 8er-Ring des SPLITTER-KOENIGS.
+						for k in range(-1, 2):
+							var d5 := direction.rotated(float(k) * 0.16)
+							host.gm.call("spawn_projectile", host.global_position + d5 * 54.0, d5, 2, 230.0)
 					_:
 						# SPLITTER-KOENIG: Rundum-Salve
 						for k in range(8):
 							var d4 := direction.rotated(float(k) * TAU / 8.0)
 							host.gm.call("spawn_projectile", host.global_position + d4 * 52.0, d4, 1, 200.0)
 			if host.boss_timer <= 0.0:
+				# v1.63 (H4): In Phase 2 geht es in das neue Muster
+				# (Ring-Salve + Doppel-Sprung) statt in den Dash-Zyklus.
+				if host.boss_phase >= 2:
+					_enter_boss_state(5)
+					return
 				# Runde 49: Jeder dritte Zyklus endet mit einem DASH
 				# (auch fuer die Biom-Bosse - vorher war der Dash nur
 				# im Standard-Boss, die Biom-Bosse konnten NIE dashen).
@@ -204,6 +221,27 @@ func _biome_boss(delta: float, direction: Vector2, dist: float, spd_mult: float)
 					host.dash_state = 0
 					host.sprite.scale = host.base_scale
 					_enter_boss_state(0)
+		5:
+			# v1.63 (H4): Phase-2-Muster - 0,9 s Telegraph (Puls), dann Ring-Salve
+			# mit 12 Kugeln und ein Doppel-Sprung (zwei kurze Anlaeufe).
+			host.boss_telegraph -= delta
+			if host.boss_telegraph > 0.0:
+				host.velocity = Vector2.ZERO
+				var puff3: float = 1.0 + 0.28 * sin(host.boss_telegraph * 30.0)
+				host.sprite.scale = Vector2(host.base_scale.x * puff3, host.base_scale.y * puff3)
+				return
+			host.sprite.scale = host.base_scale
+			# v1.82 (B1): Jedes Biom kaempft in Phase 2 anders. Vorher nahmen alle
+			# vier denselben Ring + Doppelsprung.
+			match host.type:
+				MonsterType.BOSS_MARS:
+					_boss_p2_mars(delta, direction, spd2)
+				MonsterType.BOSS_JUNGLE:
+					_boss_p2_jungle(delta, direction, spd2)
+				MonsterType.BOSS_VOLT:
+					_boss_p2_volt(delta, direction, spd2)
+				_:
+					_boss_p2_erde(delta, direction, spd2)
 
 
 func _enter_boss_state(s: int) -> void:
@@ -212,6 +250,12 @@ func _enter_boss_state(s: int) -> void:
 		0:
 			host.boss_timer = 4.0
 			host.shoot_timer = 0.6
+		5:
+			# v1.63 (H4): Ring-Salve + Doppel-Sprung, Telegraph 0,9 s
+			host.boss_timer = 0.9
+			host.boss_telegraph = 0.9
+			host.p2_step = 0
+			host.jump_dir = host.velocity.normalized() if host.velocity.length() > 1.0 else Vector2.RIGHT
 		1:
 			host.boss_timer = 1.7
 			host.boss_telegraph = 0.65
@@ -222,6 +266,136 @@ func _enter_boss_state(s: int) -> void:
 			host.boss_timer = 1.5
 			host.dash_state = 0
 			host.dash_timer = 0.0
+
+
+# ============================================================
+# v1.82 (B1) — Phase-2-Muster je Biom
+# Alle vier laufen im Zustand 5, nach dem gemeinsamen 0,9-s-Telegraph.
+# Jedes Muster endet mit _enter_boss_state(0) (Wandern + Salve, 4 s), damit
+# der Kampf nicht in einer Endlosschleife eines Musters haengt.
+# ============================================================
+
+func _boss_p2_erde(delta: float, direction: Vector2, spd2: float) -> void:
+		# RING + DOPPELSPRUNG (bisheriges Muster, unveraendert): 12 Kugeln im Kreis,
+		# dann zwei kurze Anlaeufe. Wer im Ring steht, muss zwischen den Kugeln durch.
+		match host.p2_step:
+			0:
+				if host.gm != null and host.gm.has_method("spawn_projectile"):
+					for k in range(12):
+						var da: float = float(k) * TAU / 12.0
+						var dv := Vector2(cos(da), sin(da))
+						host.gm.call("spawn_projectile", host.global_position + dv * 54.0, dv, 2, 250.0)
+				print("[BOSS][PHASE] biom=erde muster=ring+doppelsprung schuesse=12 luecke_px=131 telegraph=0.9 phase=2")
+				host.p2_step = 1
+				host.jump_dir = direction
+				host.boss_timer = 0.5
+			1:
+				host.velocity = host.jump_dir * host.speed * 10.0 * spd2
+				if host.boss_timer <= 0.0:
+					host.p2_step = 2
+					host.boss_timer = 0.22
+			2:
+				host.velocity = Vector2.ZERO
+				if host.boss_timer <= 0.0:
+					host.p2_step = 3
+					host.jump_dir = direction
+					host.boss_timer = 0.55
+			3:
+				host.velocity = host.jump_dir * host.speed * 10.0 * spd2
+				if host.boss_timer <= 0.0:
+					host.p2_step = 0
+					host.velocity = Vector2.ZERO
+					_enter_boss_state(0)
+
+
+func _boss_p2_mars(delta: float, direction: Vector2, spd2: float) -> void:
+		# KRATERLINIE + FELSKEGEL: der Golem springt nicht, er pfluegt den Boden.
+		# Drei Krater in Blickrichtung (Zuendung 1,1 s, Radius 64), danach ein
+		# Kegel aus fuenf Felsbrocken. Wer stehen bleibt, wird zweimal getroffen.
+		match host.p2_step:
+			0:
+				host.velocity = Vector2.ZERO
+				if host.gm != null and host.gm.has_method("spawn_ortseffekt"):
+					for k in range(3):
+						var pk: Vector2 = host.global_position + direction * (96.0 + 90.0 * float(k))
+						host.gm.call("spawn_ortseffekt", pk, "krater", 64.0, 2, 1.1)
+				print("[BOSS][PHASE] biom=mars muster=kraterlinie krater=3 radius=64 zuendung=1.1 telegraph=0.9 phase=2")
+				host.p2_step = 1
+				host.boss_timer = 1.5
+			1:
+				host.velocity = Vector2.ZERO
+				if host.boss_timer <= 0.0:
+					if host.gm != null and host.gm.has_method("spawn_projectile"):
+						for k in range(-2, 3):
+							var dk := direction.rotated(float(k) * 0.16)
+							host.gm.call("spawn_projectile", host.global_position + dk * 56.0, dk, 2, 220.0)
+					host.p2_step = 2
+					host.boss_timer = 1.2
+			2:
+				host.velocity = direction * host.speed * spd2 * 0.5
+				if host.boss_timer <= 0.0:
+					host.p2_step = 0
+					host.velocity = Vector2.ZERO
+					_enter_boss_state(0)
+
+
+func _boss_p2_jungle(delta: float, direction: Vector2, spd2: float) -> void:
+		# SPORENKRANZ + DIENER: acht Bananen im Kranz (jede zweite fliegt), dann
+		# ruft der Affenkoenig seine Diener. Er laeuft dabei seitlich weg.
+		match host.p2_step:
+			0:
+				if host.gm != null and host.gm.has_method("spawn_banana"):
+					for k in range(8):
+						if k % 2 != 0:
+							continue
+						var da2: float = float(k) * TAU / 8.0 + 0.2
+						var dv2 := Vector2(cos(da2), sin(da2))
+						host.gm.call("spawn_banana", host.global_position + dv2 * 48.0, dv2, 2, 240.0)
+				print("[BOSS][PHASE] biom=jungle muster=sporenkranz bananen=4 diener=ja telegraph=0.9 phase=2")
+				host.p2_step = 1
+				host.boss_timer = 1.0
+			1:
+				host.velocity = direction.rotated(PI * 0.5) * host.speed * spd2 * 1.2
+				if host.boss_timer <= 0.0:
+					if host.gm != null and host.gm.has_method("spawn_boss_minions"):
+						host.gm.call("spawn_boss_minions", host.global_position)
+					host.p2_step = 2
+					host.boss_timer = 1.0
+			2:
+				host.velocity = Vector2.ZERO
+				if host.boss_timer <= 0.0:
+					host.p2_step = 0
+					_enter_boss_state(0)
+
+
+func _boss_p2_volt(delta: float, direction: Vector2, spd2: float) -> void:
+		# BLITZKETTE + SALVE: drei Geschosse, die nach dem Treffer zweimal
+		# weiterspringen, danach ein Sechserkranz. Der Tyrann bleibt stehen.
+		match host.p2_step:
+			0:
+				if host.gm != null and host.gm.has_method("spawn_projectile"):
+					for k in range(-1, 2):
+						var dv3 := direction.rotated(float(k) * 0.22)
+						host.gm.call("spawn_projectile", host.global_position + dv3 * 54.0, dv3, 2, 260.0, 2)
+				print("[BOSS][PHASE] biom=volt muster=blitzkette schuesse=3 kette=2 telegraph=0.9 phase=2")
+				host.p2_step = 1
+				host.boss_timer = 0.9
+			1:
+				host.velocity = Vector2.ZERO
+				if host.boss_timer <= 0.0:
+					if host.gm != null and host.gm.has_method("spawn_projectile"):
+						for k in range(6):
+							var da3: float = float(k) * TAU / 6.0
+							var dv4 := Vector2(cos(da3), sin(da3))
+							host.gm.call("spawn_projectile", host.global_position + dv4 * 52.0, dv4, 1, 200.0)
+					host.p2_step = 2
+					host.boss_timer = 1.1
+			2:
+				host.velocity = direction * host.speed * spd2 * 0.9
+				if host.boss_timer <= 0.0:
+					host.p2_step = 0
+					host.velocity = Vector2.ZERO
+					_enter_boss_state(0)
 
 
 func _burrow_near() -> void:

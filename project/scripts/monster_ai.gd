@@ -2,11 +2,10 @@
 # GREEN/RED/BLUE/PURPLE wie bisher, YELLOW=Werfer, PINK=Splitter, ORANGE=Panzer
 extends CharacterBody2D
 
-signal monster_killed(points: int)
-signal damage_player(damage: int)
+signal monster_killed(points: int, owner_slot: int, monster_pos: Vector2)
 signal boss_hp(current: int, max: int)
 
-enum MonsterType { GREEN, RED, BLUE, PURPLE, YELLOW, PINK, ORANGE, BOSS, BURROWER, GOLEM, PYRO, MARS_ALIEN, MARS_ROVER, ROBO_APE, BIG_FLOWER, MARS_DRONE, MARS_GUARD, ROBO_TIGER, VINE_TRAP, BOSS_MARS, BOSS_JUNGLE, BOSS_EARTH, MINI_EARTH, MINI_MARS, MINI_JUNGLE, VOLT_DRONE, VOLT_TROOPER, VOLT_SPIDER, BOSS_VOLT, VOLT_SPOOLER, MINI_VOLT, SPORENBRUT, SCHILD, HEROLD, SPORE }
+enum MonsterType { GREEN, RED, BLUE, PURPLE, YELLOW, PINK, ORANGE, BOSS, BURROWER, GOLEM, PYRO, MARS_ALIEN, MARS_ROVER, ROBO_APE, BIG_FLOWER, MARS_DRONE, MARS_GUARD, ROBO_TIGER, VINE_TRAP, BOSS_MARS, BOSS_JUNGLE, BOSS_EARTH, MINI_EARTH, MINI_MARS, MINI_JUNGLE, VOLT_DRONE, VOLT_TROOPER, VOLT_SPIDER, BOSS_VOLT, VOLT_SPOOLER, MINI_VOLT, SPORENBRUT, SCHILD, HEROLD, SPORE, MARS_BOMBER, MARS_WURM, MARS_POLYP, MARS_ZIELER, MARS_TITAN, VOLT_GRINDER, VOLT_KONDENSATOR, VOLT_WAECHTER, VOLT_GEIST, VOLT_UEBERLADER }
 
 var type: MonsterType = MonsterType.GREEN
 var speed: float = 80.0
@@ -40,6 +39,11 @@ var kamikaze: bool = false
 var dmg_mult: float = 1.0          # Schwierigkeits-Faktor fuer Kontaktschaden
 var ranged: bool = false          # schiesst dieser Gegner in diesem Frame?
 var start_hp: int = 1             # fuer Phase 2
+# v1.63 (H4/H5): Phase 2 ab 60 % HP - neues Muster (Ring-Salve + Doppel-Sprung),
+# sichtbarer Wut-Zustand, 1 s unverwundbar beim Wechsel.
+var boss_phase: int = 1
+var p2_step: int = 0
+var jump_dir: Vector2 = Vector2.ZERO
 # v1.56 (Spec K4): Bosse haben 2 Phasen. Beim Wechsel (60 %) ist der Boss
 # 1 s unverwundbar und wechselt das Muster - kein Schadensfenster.
 var bal_invuln_until_ms: int = 0
@@ -51,6 +55,9 @@ var mini_bar_fill: ColorRect = null
 var aura: Sprite2D = null
 var aura_tween: Tween = null
 var ability_cd: float = 0.0
+# v1.78 (C2): Zugfeld des Polypen
+var field_cd: float = 0.0
+var _feld_ziel: Node = null
 var overcharged: bool = false       # Runde 54: Volt-Spule, Phase 2
 var active_ability: Dictionary = {}
 # Runde 49: Weak Points (Schild/Kern) - Schaden-Multiplikator
@@ -80,6 +87,20 @@ var aura_buff_t: float = 0.0        # laeuft ab, wenn kein Herold in der Naehe
 var shield_hits: int = 0            # Diagnose: geblockte Treffer
 var _aura_tick: float = 0.0
 
+# v1.72 (A2): Rueckstoss ohne Teleport. Vorher setzte game_manager.monster_abstossen
+# global_position direkt um 90 px -> ein Sprung in EINEM Frame (Nutzermeldung
+# "Gegner teleportieren nach dem Treffer"). Jetzt laeuft der Rueckstoss als
+# Geschwindigkeitsanteil durch move_and_slide: gedeckelt, kollidierend, messbar.
+const KNOCK_SPEED_PX_S := 480.0      # 8 px je Frame bei 60 fps
+var knock_dir: Vector2 = Vector2.ZERO
+var knock_left: float = 0.0
+var knock_schritte: int = 0
+var knock_gesamt: float = 0.0
+var knock_max: float = 0.0
+var knock_erste_pos: Vector2 = Vector2.ZERO
+var knock_log_offen: bool = false
+
+
 # Runde 49: Biom-spezifische Miniboss-Faehigkeiten.
 # Die Aura-Farbe und der Effekt folgen der Faehigkeit des aktuellen Bioms.
 const MINI_ABILITIES := MonsterStats.MINI_ABILITIES
@@ -108,6 +129,20 @@ const type_stats: Dictionary = {   # Runde 34: const -> statische Helfer fuer Ge
 	MonsterType.VOLT_TROOPER: { "speed": 78.0, "health": 16, "damage": 2, "points": 95, "texture_key": "monster_volt_trooper" },
 	MonsterType.VOLT_SPIDER: { "speed": 105.0, "health": 10, "damage": 2, "points": 85, "texture_key": "monster_volt_spider" },
 	MonsterType.BOSS_VOLT: { "speed": 50.0, "health": 260, "damage": 3, "points": 1400, "texture_key": "boss_volt", "scale": 0.45, "radius": 54.0 },
+	# v1.78 (C1): Granatwerfer. 10 HP, 2 Schaden, wirft auf Vorhalt; die Granate
+	# selbst richtet den Flaechenschaden an (scripts/entities/grenade.gd).
+	MonsterType.MARS_BOMBER: { "speed": 46.0, "health": 10, "damage": 2, "points": 120, "texture_key": "monster_mars_bomber", "scale": 0.85, "radius": 30.0 },
+	# v1.78 (C2): weitere Mars-Monster (scratch/mars_monster.md)
+	MonsterType.MARS_WURM: { "speed": 52.0, "health": 12, "damage": 1, "points": 130, "texture_key": "monster_mars_wurm", "scale": 0.9, "radius": 28.0 },
+	MonsterType.MARS_POLYP: { "speed": 0.0, "health": 16, "damage": 1, "points": 140, "texture_key": "monster_mars_polyp", "scale": 0.85, "radius": 30.0 },
+	MonsterType.MARS_ZIELER: { "speed": 40.0, "health": 8, "damage": 2, "points": 110, "texture_key": "monster_mars_zieler", "scale": 0.8, "radius": 26.0 },
+	MonsterType.MARS_TITAN: { "speed": 38.0, "health": 26, "damage": 2, "points": 190, "texture_key": "monster_mars_titan", "scale": 1.0, "radius": 34.0 },
+	# v1.80 (Volt-Konzept): fuenf neue Typen der Elektro-Welt
+	MonsterType.VOLT_GRINDER: { "speed": 96.0, "health": 14, "damage": 1, "points": 150, "texture_key": "monster_volt_grinder", "scale": 0.9, "radius": 26.0 },
+	MonsterType.VOLT_KONDENSATOR: { "speed": 0.0, "health": 18, "damage": 2, "points": 170, "texture_key": "monster_volt_kondensator", "scale": 1.0, "radius": 30.0 },
+	MonsterType.VOLT_WAECHTER: { "speed": 54.0, "health": 26, "damage": 2, "points": 210, "texture_key": "monster_volt_waechter", "scale": 1.05, "radius": 32.0 },
+	MonsterType.VOLT_GEIST: { "speed": 110.0, "health": 10, "damage": 1, "points": 140, "texture_key": "monster_volt_geist", "scale": 0.85, "radius": 24.0 },
+	MonsterType.VOLT_UEBERLADER: { "speed": 44.0, "health": 22, "damage": 2, "points": 190, "texture_key": "monster_volt_ueberlader", "scale": 1.0, "radius": 28.0 },
 	# Runde 49: Spulentrooper - langsam, zaeh, schiesst eine 3er-Salve
 	MonsterType.VOLT_SPOOLER: { "speed": 52.0, "health": 22, "damage": 3, "points": 130, "texture_key": "monster_volt_spooler" },
 	# Biom-Spezialisten (Punkt 5)
@@ -245,6 +280,7 @@ func _biome_key() -> String:
 	# immer ERDBEBEN, auch auf Mars/Jungle/Volt. Jetzt entscheidet der Typ.
 	match type:
 		MonsterType.MINI_MARS: return "mars"
+		# v1.77: JUNGLE STILLGELEGT (Rueckkehr moeglich) - Zuordnung bleibt als Daten.
 		MonsterType.MINI_JUNGLE: return "jungle"
 		MonsterType.MINI_VOLT: return "volt"
 		MonsterType.MINI_EARTH: return "earth"
@@ -267,33 +303,10 @@ func _weak_point_at(local_pos: Vector2) -> Dictionary:
 func _trigger_ability() -> void: _mpat_p()._trigger_ability()
 
 
-func _players_alive() -> Array:
-	# Runde 54: alle lebenden Spieler (nicht downed, kein Zuschauer)
-	var out: Array = []
-	if gm == null:
-		return out
-	var ps = gm.get("players")
-	if ps == null:
-		return out
-	for s in ps.keys():
-		var p = ps[s]
-		if not is_instance_valid(p):
-			continue
-		if bool(p.get("downed")) or bool(p.get("spectating")):
-			continue
-		out.append(p)
-	return out
+func _players_alive() -> Array: return MonsterTargeting.players_alive(gm)
 
 
-func _nearest_player():
-	var best = null
-	var bd: float = 1e20
-	for p in _players_alive():
-		var d: float = global_position.distance_to(p.global_position)
-		if d < bd:
-			bd = d
-			best = p
-	return best
+func _nearest_player(): return MonsterTargeting.nearest_player(gm, global_position)
 
 
 func _setup_type_stats(): return _mstats_p()._setup_type_stats()
@@ -411,6 +424,97 @@ func is_biome_boss() -> bool:
 
 func _mini_boss_pattern(delta: float, direction: Vector2, dist: float, spd_mult: float) -> void: _mpat_p()._mini_boss_pattern(delta, direction, dist, spd_mult)
 
+
+# v1.72 (A2): Sprung-Waechter im Monster selbst. Jedes Monster vergleicht seine
+# Position mit der des letzten Physics-Frames; > 40 px ohne Respawn-Marker heisst
+# Teleport. Das ist die Messquelle fuer den Diag (kein Abtast-Coroutine-Problem):
+# der Vergleich laeuft genau auf dem Knoten, der sich bewegt.
+const JUMP_SCHWELLE_PX := 40.0
+static var jump_gesamt: int = 0
+static var _dbg: int = -1
+var _jw_prev: Vector2 = Vector2.ZERO
+var _jw_ok: bool = false
+
+static func jump_reset() -> void:
+	jump_gesamt = 0
+
+
+func _jump_watch() -> void:
+	var _jw_pos: Vector2 = global_position
+	if _jw_ok:
+		var _jd: float = _jw_prev.distance_to(_jw_pos)
+		if _dbg < 0:
+			_dbg = 1 if OS.get_environment("COMIC_JUMP_DBG") == "1" else 0
+		if _dbg == 1 and _jd > 20.0:
+			print("[ENEMY][DBG] id=%d delta=%.1fpx frame=%d prev=(%.1f,%.1f) neu=(%.1f,%.1f) rf=%d abst=%d" % [
+				get_instance_id(), _jd, Engine.get_physics_frames(), _jw_prev.x, _jw_prev.y,
+				_jw_pos.x, _jw_pos.y, int(get_meta("respawn_frame", -999)),
+				absi(Engine.get_physics_frames() - int(get_meta("respawn_frame", -999)))])
+		if _jd > JUMP_SCHWELLE_PX:
+			var _rf: int = int(get_meta("respawn_frame", -999))
+			if absi(Engine.get_physics_frames() - _rf) > 2:
+				jump_gesamt += 1
+				print("[ENEMY][JUMP] id=%d typ=%d delta=%.1fpx frame=%d art=%s" % [
+					get_instance_id(), int(type), _jd, Engine.get_physics_frames(),
+					str(get_meta("respawn_art", "-"))])
+	_jw_prev = _jw_pos
+	_jw_ok = true
+
+
+# v1.72 (A2): Rueckstoss anfordern. `dist` = Gesamtstrecke in px, verteilt auf
+# Frames ueber move_and_slide (kein Positionssprung).
+func apply_knockback(dir: Vector2, dist: float) -> void:
+	if dist <= 0.0:
+		return
+	if dir.length() < 0.001:
+		dir = Vector2.RIGHT
+	knock_dir = dir.normalized()
+	knock_left = maxf(knock_left, 0.0) + dist
+	if not knock_log_offen:
+		knock_log_offen = true
+		knock_schritte = 0
+		knock_gesamt = 0.0
+		knock_max = 0.0
+		knock_erste_pos = global_position
+
+
+func _knock_velocity() -> Vector2:
+	if knock_left <= 0.0:
+		return Vector2.ZERO
+	return knock_dir * KNOCK_SPEED_PX_S
+
+
+func _knock_nach_move(vorher: Vector2) -> void:
+	if knock_left <= 0.0 and not knock_log_offen:
+		return
+	var nachher: Vector2 = global_position
+	var d: float = vorher.distance_to(nachher)
+	knock_schritte += 1
+	knock_gesamt += d
+	knock_max = maxf(knock_max, d)
+	if knock_schritte == 1:
+		print("[ENEMY][HIT] id=%d typ=%d pos_alt=(%.1f,%.1f) pos_neu=(%.1f,%.1f) delta=%.2fpx frame=%d" % [
+			get_instance_id(), int(type), vorher.x, vorher.y, nachher.x, nachher.y, d,
+			Engine.get_physics_frames()])
+	knock_left = maxf(0.0, knock_left - d)
+	var abbruch: String = ""
+	if knock_schritte >= 40 and knock_left > 0.001:
+		abbruch = " wand"
+		knock_left = 0.0
+	if knock_left <= 0.001:
+		print("[ENEMY][KNOCK] id=%d typ=%d schritte=%d gesamt=%.1fpx max_schritt=%.2fpx start=(%.1f,%.1f) ende=(%.1f,%.1f) abbruch=%s" % [
+			get_instance_id(), int(type), knock_schritte, knock_gesamt, knock_max,
+			knock_erste_pos.x, knock_erste_pos.y, nachher.x, nachher.y,
+			abbruch if abbruch != "" else "keiner"])
+		knock_log_offen = false
+
+
+# v1.72 (A2): legitime Spruenge markieren, damit sie nicht als Teleport zaehlen.
+func _respawn_mark(art: String) -> void:
+	set_meta("respawn_frame", Engine.get_physics_frames())
+	set_meta("respawn_art", art)
+
+
 func _physics_process(delta: float) -> void:
 	# Runde 110: Auf dem CLIENT keine eigene KI. Vorher lief jedes Monster
 	# lokal weiter und wurde gleichzeitig vom Host-Snapshot versetzt ->
@@ -418,13 +522,15 @@ func _physics_process(delta: float) -> void:
 	# Position/Leben kommen ausschliesslich vom Host.
 	if gm != null and bool(gm.get("coop_client")):
 		return
+	# v1.72 (A2): Sprung-Waechter (Teleport-Erkennung) laeuft vor jeder Bewegung
+	_jump_watch()
 	# Lauf-Wackeln (Comic-Squash)
 	anim_time += delta
 	# v1.41 (M): Lebenszeit der Sporen, Aura des Herolds, Buff-Ablauf
-	_tick_lifetime(delta)
-	_tick_aura_buff(delta)
+	_mph_p()._tick_lifetime(delta)
+	_mph_p()._tick_aura_buff(delta)
 	if type == MonsterType.HEROLD:
-		_aura_tick_fn(delta)
+		_mph_p()._aura_tick_fn(delta)
 	# Runde 49: Der Weak-Point-Blitz verblasst wieder
 	if hit_flash > 0.0:
 		hit_flash -= delta
@@ -443,7 +549,7 @@ func _physics_process(delta: float) -> void:
 			print("[BOSS][PHASE] Volt-Spule ueberladen: hp=%d/%d speed=%.0f cd=3.0" % [
 				current_health, max_health, speed])
 		_update_mini_bar()
-		ability_cd -= delta
+		ability_cd -= delta * _frost_faktor * _mph_p()._volt_ladung()
 		if ability_cd <= 0.0:
 			_trigger_ability()
 	var bob := sin(anim_time * 9.0 + type * 2.0) * 0.06
@@ -477,7 +583,19 @@ func _physics_process(delta: float) -> void:
 	var frost := 1.0
 	if gm != null and gm.has_method("is_frozen") and gm.is_frozen():
 		frost = 0.35
-		tint *= Color(0.75, 0.90, 1.0)
+		# v1.74 (E2): Der alte Tint (0.75/0.90/1.00) war auf einer farbigen Figur
+		# praktisch unsichtbar. Jetzt deutlich eis-blau und heller; zusaetzlich
+		# haengt ein heller Frost-Rand als Kind-Sprite daran (_frost_look).
+		# Eisig = HELLER und blaustichig. Das alte 0.62/0.86/1.35 dunkelte die
+		# Figur ab und las sich als "lila Monster", nicht als "eingefroren".
+		tint *= Color(0.98, 1.30, 1.75)
+		_mph_p()._set_frost_look(true)
+	elif _frost_an:
+		_mph_p()._set_frost_look(false)
+	# v1.74 (E1): Auch Schuesse und Faehigkeiten laufen mit dem Frost-Faktor -
+	# vorher bewegten sich eingefrorene Gegner langsamer, feuerten aber im
+	# normalen Takt weiter (der Shop verspricht "stehen still").
+	_frost_faktor = frost
 	sprite.modulate = tint
 
 	# Ziel: im Duo immer den naeheren Helden jagen
@@ -496,185 +614,7 @@ func _physics_process(delta: float) -> void:
 	# Zahl im Aufruf. Vorher feuerte VOLT_TROOPER hart 2 Schaden, obwohl der
 	# Runden-Modus ihn auf 1 herunterrechnet - Runde 1 auf Volt war toedlich.
 
-	if type == MonsterType.YELLOW and dist < 320.0:
-		# WERFER: bleibt auf Abstand und schießt
-		velocity = Vector2.ZERO
-		if direction.x > 0:
-			sprite.flip_h = false
-		elif direction.x < 0:
-			sprite.flip_h = true
-		ranged = true
-		shoot_timer -= delta
-		if shoot_timer <= 0.0 and gm != null:
-			shoot_timer = 3.0
-			gm.call("spawn_projectile", global_position + direction * 22.0, direction, damage_amount, 175.0)
-	elif type == MonsterType.PYRO:
-		# FEUERWERFER (Lava): hält Abstand, wirft große Feuerbälle
-		if direction != Vector2.ZERO:
-			sprite.flip_h = direction.x < 0.0
-		if dist > 460.0:
-			velocity = direction * speed * zone_boost * frost
-		elif dist < 320.0:
-			velocity = -direction * speed * 0.8 * zone_boost * frost
-		else:
-			velocity = Vector2.ZERO
-		ranged = true
-		shoot_timer -= delta
-		if shoot_timer <= 0.0 and gm != null and dist < 620.0:
-			shoot_timer = 3.0
-			gm.call("spawn_projectile", global_position + direction * 26.0, direction, damage_amount, 210.0)
-	elif type == MonsterType.BURROWER:
-		# GRABER (Wüste): gräbt sich unter und taucht beim Helden wieder auf
-		velocity = direction * speed * zone_boost * frost
-		if direction != Vector2.ZERO:
-			sprite.flip_h = direction.x < 0.0
-		burrow_timer -= delta
-		if burrow_timer <= 0.0 and dist > 240.0 and gm != null:
-			burrow_timer = 4.0
-			_burrow_near()
-	elif type == MonsterType.MARS_ALIEN:
-		# MARS-MAENNCHEN: schwebt auf Abstand und schiesst Strahlen
-		velocity = Vector2.ZERO
-		if dist > 400.0:
-			velocity = direction * speed * zone_boost * frost
-		elif dist < 260.0:
-			velocity = -direction * speed * 0.7 * zone_boost * frost
-		if direction.x != 0.0:
-			sprite.flip_h = direction.x < 0.0
-		ranged = true
-		shoot_timer -= delta
-		if shoot_timer <= 0.0 and gm != null and dist < 460.0:
-			shoot_timer = 2.8
-			gm.call("spawn_projectile", global_position + direction * 24.0, direction, damage_amount, 210.0)
-	elif type == MonsterType.MARS_ROVER:
-		# MARS-ROVER: faehrt langsam, rammt dann in Schueben (kurze Anlauf-Warnung)
-		if direction.x != 0.0:
-			sprite.flip_h = direction.x < 0.0
-		charge_timer -= delta
-		if charge_timer <= 0.0:
-			charge_timer = 2.8
-			charge_state = 1 - charge_state
-			charge_hold = 0.45 if charge_state == 1 else 1.4
-		charge_hold -= delta
-		if charge_state == 1 and charge_hold <= 0.0:
-			velocity = charge_dir * speed * 4.6 * zone_boost * frost
-		elif charge_state == 1:
-			charge_dir = direction
-			velocity = direction * speed * 0.4 * zone_boost * frost
-		else:
-			velocity = direction * speed * zone_boost * frost
-	elif type == MonsterType.ROBO_APE:
-		# ROBO-AFFE: wirft Bananen
-		velocity = Vector2.ZERO
-		if dist > 330.0:
-			velocity = direction * speed * zone_boost * frost
-		elif dist < 190.0:
-			velocity = -direction * speed * 0.6 * zone_boost * frost
-		if direction.x != 0.0:
-			sprite.flip_h = direction.x < 0.0
-		ranged = true
-		shoot_timer -= delta
-		if shoot_timer <= 0.0 and gm != null and dist < 470.0:
-			shoot_timer = 2.7
-			gm.call("spawn_banana", global_position + direction * 26.0, direction, 1, 195.0)
-	elif type == MonsterType.BIG_FLOWER:
-		# RIESENBLUME: verwurzelt, spuckt Sporen
-		velocity = Vector2.ZERO
-		if direction.x != 0.0:
-			sprite.flip_h = direction.x < 0.0
-		ranged = true
-		shoot_timer -= delta
-		if shoot_timer <= 0.0 and gm != null and dist < 430.0:
-			shoot_timer = 3.1
-			gm.call("spawn_projectile", global_position + direction * 20.0, direction, damage_amount, 175.0)
-	elif type == MonsterType.MARS_DRONE:
-		# MARS-DROHNE: stuermt direkt auf den Helden zu (Kamikaze)
-		if direction.x != 0.0:
-			sprite.flip_h = direction.x < 0.0
-		velocity = direction * speed * zone_boost * frost
-	elif type == MonsterType.MARS_GUARD:
-		# MARS-WAECHTER: langsam, aber gepanzert und schwer
-		if direction.x != 0.0:
-			sprite.flip_h = direction.x < 0.0
-		velocity = direction * speed * zone_boost * frost
-	elif type == MonsterType.ROBO_TIGER:
-		# ROBO-TIGER: schnelle Kurzattacken
-		if direction.x != 0.0:
-			sprite.flip_h = direction.x < 0.0
-		charge_timer -= delta
-		if charge_timer <= 0.0:
-			charge_timer = 1.9
-			charge_state = 1 - charge_state
-			charge_hold = 0.34 if charge_state == 1 else 1.5
-		charge_hold -= delta
-		if charge_state == 1 and charge_hold > 0.0:
-			charge_dir = direction
-			velocity = direction * speed * zone_boost * frost
-		else:
-			velocity = direction * speed * 0.35 * zone_boost * frost
-	elif type == MonsterType.VOLT_DRONE:
-		# ELEKTRO-DROHNE: schwebt ueber dem Boden, saust auf den Helden zu
-		if direction.x != 0.0:
-			sprite.flip_h = direction.x < 0.0
-		sprite.position.y = base_sprite_pos.y - 6.0 + sin(anim_time * 4.0) * 3.0
-		velocity = direction * speed * 0.9 * zone_boost * frost
-	elif type == MonsterType.VOLT_TROOPER:
-		# SPULENTROOPER (alt): laeuft deckungsuchend, feuert Einzelschuesse
-		if direction.x != 0.0:
-			sprite.flip_h = direction.x < 0.0
-		velocity = direction * speed * zone_boost * frost
-		ranged = true
-		shoot_timer -= delta
-		if shoot_timer <= 0.0 and gm != null and dist < 520.0:
-			shoot_timer = 2.4
-			gm.call("spawn_projectile", global_position + direction * 26.0, direction, damage_amount, 240.0)
-	elif type == MonsterType.VOLT_SPOOLER:
-		# Runde 49: NEUER Gegner - SPULENTROOPER. Langsam und zaeh,
-		# haelt auf mittlere Distanz und schiesst eine 3er-Salve.
-		if direction.x != 0.0:
-			sprite.flip_h = direction.x < 0.0
-		if dist > 420.0:
-			velocity = direction * speed * zone_boost * frost
-		elif dist < 210.0:
-			velocity = -direction * speed * 0.55 * zone_boost * frost
-		else:
-			velocity = Vector2.ZERO
-		ranged = true
-		shoot_timer -= delta
-		if shoot_timer <= 0.0 and gm != null and dist < 560.0:
-			shoot_timer = 3.4
-			# Salve: 3 Kugeln leicht gestreut
-			for k in range(-1, 2):
-				var ds := direction.rotated(float(k) * 0.20)
-				gm.call("spawn_projectile", global_position + ds * 30.0, ds, damage_amount, 215.0)
-
-	elif type == MonsterType.VINE_TRAP:
-		# RANKENFALLE: verwurzelt, schnappt zu wenn der Held nahe kommt
-		velocity = Vector2.ZERO
-		if direction.x != 0.0:
-			sprite.flip_h = direction.x < 0.0
-		if charge_state == 1:
-			charge_hold -= delta
-			velocity = charge_dir * 250.0
-			if charge_hold <= 0.0:
-				charge_state = 0
-				charge_timer = 1.7
-		else:
-			charge_timer -= delta
-			if charge_timer <= 0.0 and dist < 185.0:
-				charge_state = 1
-				charge_hold = 0.32
-				charge_dir = direction
-	elif type == MonsterType.BOSS:
-		_boss_pattern(delta, direction, dist, zone_boost * frost)
-	elif is_biome_boss():
-		# Runde 49: Vorher stand hier eine feste Typ-Liste
-		# (BOSS_MARS/JUNGLE/EARTH) - BOSS_VOLT fehlte, dadurch
-		# griff der Volt-Boss NICHT an.
-		_biome_boss(delta, direction, dist, zone_boost * frost)
-	elif is_mini_boss():
-		# Runde 49: Die Mini-Bosse haben ihr eigenes Muster
-		_mini_boss_pattern(delta, direction, dist, zone_boost * frost)
+	_mph_p().process_phase(delta, direction, dist, zone_boost * frost)
 
 	# Telegraph (Runde 15): 0,42 s vor dem Schuss pulsiert ein roter Ladeblitz
 	if ranged:
@@ -696,7 +636,14 @@ func _physics_process(delta: float) -> void:
 				sprite.flip_h = true
 		velocity = direction * speed * zone_boost * frost
 
+	# v1.72 (A2): Rueckstoss als Geschwindigkeitsanteil - gedeckelt auf
+	# KNOCK_SPEED_PX_S, laeuft durch move_and_slide (kollidiert, kein Sprung).
+	var _knock_v: Vector2 = _knock_velocity()
+	if _knock_v != Vector2.ZERO:
+		velocity += _knock_v
+	var _pos_vor_move: Vector2 = global_position
 	move_and_slide()
+	_knock_nach_move(_pos_vor_move)
 
 	# Collision mit Spieler
 	for i in range(get_slide_collision_count()):
@@ -706,14 +653,46 @@ func _physics_process(delta: float) -> void:
 			var dmg := damage_amount
 			if gm != null and gm.has_method("get_monster_damage_mult"):
 				dmg = int(round(float(damage_amount) * float(gm.call("get_monster_damage_mult"))))
-			collider.call("take_damage", maxi(1, int(round(float(dmg) * dmg_mult))))
-			# EISGOLEM: verlangsamt den getroffenen Helden
-			if type == MonsterType.GOLEM and gm != null and gm.has_method("apply_player_slow_to"):
-				gm.call("apply_player_slow_to", collider, 3.0)
+			# v1.88 (B188-12): take_damage() meldet, ob der Treffer WIRKLICH landete.
+			# Nur dann wird der Angreifer selbst zurueckgestossen - keine Nachbarn.
+			var gelandet: bool = bool(collider.call("take_damage", maxi(1, int(round(float(dmg) * dmg_mult)))))
+			if gelandet:
+				var kb_dir: Vector2 = (global_position - (collider as Node2D).global_position)
+				if kb_dir.length() < 1.0:
+					kb_dir = Vector2.RIGHT
+				apply_knockback(kb_dir.normalized(), 90.0)
+				# EISGOLEM: verlangsamt den getroffenen Helden (nur bei echtem Treffer)
+				if type == MonsterType.GOLEM and gm != null and gm.has_method("apply_player_slow_to"):
+					gm.call("apply_player_slow_to", collider, 3.0)
+				print("[KB][QUELLE] art=kontakt ziel=self hit=true id=%d dist=90" % get_instance_id())
+			else:
+				print("[KB][QUELLE] art=kontakt ziel=self hit=false (kein Rueckstoss) id=%d" % get_instance_id())
 			damage_cooldown = 1.0
 			if kamikaze:
 				die()
 			break
+	# v1.94 (Couch): Kontaktschaden auch bei ANNAEHERUNG. Im MP haelt das Spieler-
+	# Ausweichen die Monster auf ~36 px -> kein body_entered -> sonst kein Treffer.
+	if NetManager.mp_modus and damage_cooldown <= 0:
+		var _mind := 1.0e9
+		var _ziel: Node = null
+		for _p in get_tree().get_nodes_in_group("player"):
+			if _p == null or not is_instance_valid(_p):
+				continue
+			if _p.get("health") == null or int(_p.get("health")) <= 0 or bool(_p.get("downed")):
+				continue
+			var _d: float = global_position.distance_to((_p as Node2D).global_position)
+			if _d < _mind:
+				_mind = _d
+				_ziel = _p
+		if _ziel != null and _mind < 46.0:
+			var dmg2 := damage_amount
+			if gm != null and gm.has_method("get_monster_damage_mult"):
+				dmg2 = int(round(float(damage_amount) * float(gm.call("get_monster_damage_mult"))))
+			_ziel.call("take_damage", maxi(1, int(round(float(dmg2) * dmg_mult))))
+			damage_cooldown = 1.0
+			if kamikaze:
+				die()
 func _boss_pattern(delta: float, direction: Vector2, dist: float, spd_mult: float) -> void: _mpat_p()._boss_pattern(delta, direction, dist, spd_mult)
 
 func _biome_boss(delta: float, direction: Vector2, dist: float, spd_mult: float) -> void: _mpat_p()._biome_boss(delta, direction, dist, spd_mult)
@@ -721,7 +700,13 @@ func _biome_boss(delta: float, direction: Vector2, dist: float, spd_mult: float)
 func _enter_boss_state(s: int) -> void: _mpat_p()._enter_boss_state(s)
 
 
-func _burrow_near() -> void: _mpat_p()._burrow_near()
+func _burrow_near() -> void:
+	var alt: Vector2 = global_position
+	_mpat_p()._burrow_near()
+	_respawn_mark("graben")
+	print("[ENEMY][RESPAWN] art=graben id=%d typ=%d pos_alt=(%.1f,%.1f) pos_neu=(%.1f,%.1f) delta=%.1fpx" % [
+		get_instance_id(), int(type), alt.x, alt.y, global_position.x, global_position.y,
+		alt.distance_to(global_position)])
 
 func _ensure_warn() -> void: _mpat_p()._ensure_warn()
 
@@ -763,10 +748,15 @@ func take_damage(amount: int, owner_slot: int = 0, hit_local: Vector2 = Vector2.
 			# Visuelles Feedback: der Boss blitzt kurz auf
 			sprite.modulate = Color(1.9, 1.7, 1.5)
 	current_health -= amount
+	_mph_p()._check_phase2()
 	if is_boss():
 		emit_signal("boss_hp", current_health, max_health)
 	if current_health <= 0:
 		die()
+
+
+func _check_phase2() -> void: _mph_p()._check_phase2()
+
 
 func _split_children() -> void:
 	# v1.41 (M1): Kinder erben Typ + 40 % HP, aber KEINEN weiteren Split
@@ -781,56 +771,11 @@ func _split_children() -> void:
 		kind.set("max_health", hp_kind)
 		kind.set("current_health", hp_kind)
 		kind.set("start_hp", hp_kind)
+		# v1.72 (A2): Kinder sind legitime Spruenge (Respawn), nicht Teleports
+		kind.call("_respawn_mark", "teilung")
 		print("[MON][TEILUNG] typ=%d kinder=%d kind=%d hp=%d" % [
 			type, split_count, split_into, hp_kind])
-
-
-func _aura_tick_fn(delta: float) -> void:
-	# v1.41 (M3): HEROLD bufft Monster im Radius 180 px mit +25 % Tempo
-	if aura_radius <= 0.0:
-		return
-	_aura_tick -= delta
-	if _aura_tick > 0.0:
-		return
-	_aura_tick = 0.25
-	var gebufft: int = 0
-	for m in get_tree().get_nodes_in_group("monsters"):
-		if m == self or not is_instance_valid(m):
-			continue
-		if (m as Node2D).global_position.distance_to(global_position) > aura_radius:
-			continue
-		if not m.has_method("apply_aura_buff"):
-			continue
-		m.call("apply_aura_buff", aura_speed)
-		gebufft += 1
-	print("[MON][AURA] gebufft=%d radius=%.0f bonus=%.0f%%" % [
-		gebufft, aura_radius, (aura_speed - 1.0) * 100.0])
-
-
-func apply_aura_buff(faktor: float) -> void:
-	# vom Herold gerufen: Tempo-Bonus mit 0,6 s Nachlauf
-	if not has_meta("aura_orig_speed"):
-		set_meta("aura_orig_speed", speed)
-	aura_buff_t = 0.6
-	speed = float(get_meta("aura_orig_speed")) * faktor
-
-
-func _tick_aura_buff(delta: float) -> void:
-	if aura_buff_t > 0.0:
-		aura_buff_t -= delta
-		if aura_buff_t <= 0.0 and has_meta("aura_orig_speed"):
-			speed = float(get_meta("aura_orig_speed"))
-			remove_meta("aura_orig_speed")
-
-
-func _tick_lifetime(delta: float) -> void:
-	if life_left <= 0.0:
-		return
-	life_left -= delta
-	if life_left <= 0.0:
-		# Spore zerfaellt - zaehlt NICHT als Kill und nicht zur Runde
-		print("[MON][SPORE] zerfallen nach 8 s")
-		queue_free()
+	print("[ENEMY][RESPAWN] art=teilung id=%d kinder=%d hp=%d" % [get_instance_id(), split_count, hp_kind])
 
 
 func die() -> void:
@@ -882,3 +827,30 @@ func _mpat_p() -> MonsterPatterns:
 		_mpat = MonsterPatterns.new()
 		_mpat.host = self
 	return _mpat
+
+
+var _mph: MonsterPhases = null
+
+func _mph_p() -> MonsterPhases:
+	if _mph == null:
+		_mph = MonsterPhases.new()
+		_mph.host = self
+	return _mph
+
+
+# A6: Herold-Buff bleibt Methoden-API am Monster (Fremdaufruf per call()).
+func apply_aura_buff(faktor: float) -> void: _mph_p().apply_aura_buff(faktor)
+
+
+# ============================================================================
+# v1.74 (E2): sichtbarer Frost-Zustand. Der Tempo-Faktor allein (0,35) war im
+# Spiel nicht zu erkennen. Der Rand ist ein zweites Sprite mit derselben
+# Textur, weiss eingefaerbt, 8 % groesser und hinter dem Koerper - billig
+# (1 Draw-Call je eingefrorenem Gegner) und verschwindet mit dem Frost.
+# ============================================================================
+var _frost_faktor: float = 1.0
+
+
+var _frost_an: bool = false
+var _frost_rand: Sprite2D = null
+

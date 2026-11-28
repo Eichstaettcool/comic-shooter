@@ -12,8 +12,61 @@ const MAX_PLAYERS := 4
 
 var active: bool = false
 var is_host: bool = false
+# v1.83: neuer Mehrspieler-Kern. Ist mp_modus an, treibt MpNet die Spielfiguren;
+# der alte Pfad (net_manager) bleibt unberuehrt und ist der Rueckfall
+# (COMIC_NET=alt).
+var mp_modus: bool = false
+var mp_ref: Node = null
 var partner_id: int = 0
-var discovered: Dictionary = {}     # ip -> Anzeigename
+var discovered: Dictionary = {}     # ip -> Anzeigename (alter TCP-Scan)
+# v1.88 (P2): UDP-Anzeige der Bildschirm-Rechner. Laeuft im Autoload, damit die
+# Geraeteliste schon VOR dem Beitritt gefuellt ist.
+const DISCO_PORT: int = 7778
+var anzeigen: Dictionary = {}        # ip -> {name, port, sitze, max, t}
+var _disco_udp: PacketPeerUDP = null
+var _disco_laeuft: bool = false
+
+
+func disco_start() -> void:
+	if _disco_udp != null:
+		return
+	_disco_udp = PacketPeerUDP.new()
+	var err: int = _disco_udp.bind(DISCO_PORT)
+	if err != OK:
+		print("[DISCO][FEHLER] bind port=%d err=%d grund=evtl_belegt" % [DISCO_PORT, err])
+		_disco_udp = null
+		return
+	_disco_laeuft = true
+	print("[DISCO][LAUSCH] port=%d aktiv=true" % DISCO_PORT)
+
+
+func disco_poll() -> void:
+	if _disco_udp == null:
+		return
+	var neu: int = 0
+	while _disco_udp.get_available_packet_count() > 0:
+		var pkt: PackedByteArray = _disco_udp.get_packet()
+		var ip_paket: String = _disco_udp.get_packet_ip()
+		var j = JSON.parse_string(pkt.get_string_from_utf8())
+		if not (j is Dictionary):
+			continue
+		# v1.88: Die mitgeschickte Adresse hat Vorrang vor der Quell-IP des Pakets.
+		var ip: String = str(j.get("ip", ""))
+		if ip == "" or ip == "0.0.0.0" or ip == "*":
+			ip = ip_paket
+		anzeigen[ip] = {"name": str(j.get("n", "?")), "port": int(j.get("p", 0)),
+			"sitze": int(j.get("s", 0)), "max": int(j.get("max", 4)),
+			"t": Time.get_ticks_msec() / 1000.0}
+		neu += 1
+	if anzeigen.is_empty():
+		return
+	var jetzt: float = Time.get_ticks_msec() / 1000.0
+	for k in anzeigen.keys():
+		if jetzt - float((anzeigen[k] as Dictionary).get("t", 0.0)) > 6.0:
+			anzeigen.erase(k)
+	if neu > 0:
+		print("[DISCO][LISTE] eintraege=%d erster=%s" % [anzeigen.size(), str(anzeigen.keys()[0])])
+		hosts_changed.emit()
 var status_text: String = ""
 
 # --- Lobby / Mehrspieler (Runde 10) ---
@@ -38,6 +91,12 @@ var _dests_t: float = 0.0
 var _beacon_dests: Array = []
 
 func _ready() -> void:
+	# v1.82 (Couch): Der Net-Manager muss AUCH im pausierten Baum weiter pollen.
+	# Ursache von P1: beim Karten-Empfang pausiert der Client seinen SceneTree
+	# (upgrades.gd:167, game_manager.gd:5068) - damit stand der ENet-Poll und der
+	# Host erklaerte den Client nach dem Timeout fuer tot ("Verbindung verloren").
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	print("[NET][MULTI] process_mode=always grund=pause_stoppt_sonst_den_poll")
 	var penv := OS.get_environment("COMIC_ENET_PORT")
 	if penv != "":
 		ENET_PORT = int(penv)
@@ -58,8 +117,12 @@ func _set_peer_timeout(id: int) -> void:
 		var ep: ENetPacketPeer = (mp as ENetMultiplayerPeer).get_peer(id)
 		if ep != null:
 			# ENet: limit = Paketzaehler, min/max = Millisekunden (limit < min < max)
-			ep.set_timeout(32, 5000, 32000)
-			print("[LAN][TIMEOUT] peer=%d limit=32 min=5000ms max=32000ms" % id)
+			# v1.68 (D2): min 5000 -> 30000 ms. Der Client blockiert beim
+			# Karten-Empfang / Biom-Wechsel teils >5 s im Main-Thread; der alte
+			# Wert liess ENet den Host-Peer nach 5 s fuer tot erklaeren
+			# (Client verlor den Host ~5 s nach dem Karten-Schicken).
+			ep.set_timeout(120, 30000, 60000)
+			print("[LAN][TIMEOUT] peer=%d limit=120 min=30000ms max=60000ms" % id)
 
 
 func _on_connected_ok() -> void:
@@ -163,6 +226,8 @@ func has_partner() -> bool:
 
 # ---------------- Polling ----------------
 func _process(delta: float) -> void:
+	# v1.88 (P2): UDP-Anzeigen der Bildschirme einsammeln.
+	disco_poll()
 	# Host sendet Beacon (0.6s Takt) an alle Broadcast-Adressen
 	if is_host and _broadcaster != null:
 		_beacon_t += delta
@@ -267,10 +332,12 @@ func h_lobby_broadcast() -> void:
 	coop_lobby.rpc(lobby, player_count)
 	lobby_changed.emit()
 
-func c_send_lobby_profile(nm: String, color: int, hat: int) -> void:
+func c_send_lobby_profile(nm: String, color: int, hat: int, rig: int = 0) -> void:
 	if not active or multiplayer.get_peers().is_empty():
 		return
-	coop_profile.rpc_id(1, nm, color, hat)
+	# v1.83: rig MUSS mit - vorher kam beim Host immer 0 an und Fremdspieler
+	# standen im Standardskin da.
+	coop_profile.rpc_id(1, nm, color, hat, rig)
 
 func c_send_lobby_ready(r: bool) -> void:
 	if not active or multiplayer.get_peers().is_empty():
@@ -305,13 +372,20 @@ func _on_server_down() -> void:
 # ============================================================
 var coop_role: int = 0      # 1 = Host, 2 = Client
 
-signal coop_init_received(net_seed: int, chests: PackedFloat32Array, zone_data: PackedFloat32Array, biome: String, map_id: String)
+signal coop_init_received(net_seed: int, chests: PackedFloat32Array, zone_data: PackedFloat32Array, biome: String, map_id: String, mode: int, diff: int, rdiff: String, season: String)
 signal world_synced(score: int, combo: int, biome: String, freeze: float, rapid: float, gold: float, boss_hp: int, boss_max: int)
 signal spectator_received(slot: int)
-signal my_player_synced(x: float, y: float, hp: int, mx: int, weapon: String, angle: float, shield: int)
-signal mobs_synced(data: PackedFloat32Array)
+signal mobs_synced(data: PackedByteArray)
 signal items_synced(data: PackedFloat32Array, types: PackedStringArray, rarities: PackedStringArray)
-signal shot_synced(x: float, y: float, angle: float)
+signal shot_synced(x: float, y: float, angle: float, slot: int)
+# v1.70 (E4): Rundenzustand vom Host (runde, am_leben, gesamt, getoetet, phase, muenzen)
+signal round_synced(runde: int, am_leben: int, gesamt: int, getoetet: int, phase: String, muenzen: int)
+# v1.70 (E6): Runden-Shop
+signal pause_synced(an: bool)
+signal lobby_settings_received(mode: int, diff: int, rdiff: String, season: String, map_id: String)
+signal round_shop_open_received(offen: bool)
+signal round_shop_state_received(sk: PackedStringArray, sv: PackedInt32Array, herzen: int, leben: int, schild: int, muenzen: int)
+signal round_buy_requested(peer_id: int, kind: String, id: String, rar: String, rabatt: bool)
 signal enemy_shot_synced(x: float, y: float, angle: float, speed: float)
 signal coop_game_over()
 signal remote_input_received(peer_id: int, dx: float, dy: float, shoot: bool, angle: float)
@@ -329,16 +403,23 @@ func c_send_profile(peer_name: String, color: int, hat: int, rig: int = 0) -> vo
 	coop_profile.rpc_id(1, peer_name, color, hat, rig)
 
 # ---------- Host: senden ----------
-func h_send_init(net_seed: int, chests: PackedFloat32Array, zone_data: PackedFloat32Array, biome: String, map_id: String = "") -> void:
-	coop_init.rpc(net_seed, chests, zone_data, biome, map_id)
+func h_send_init(net_seed: int, chests: PackedFloat32Array, zone_data: PackedFloat32Array, biome: String, map_id: String = "", mode: int = 0, diff: int = 1, rdiff: String = "normal", season: String = "") -> void:
+	# v1.70 (E1): Host-Einstellungen mit uebertragen. Vorher kamen nur Seed,
+	# Kisten, Zonen, Biom und Karte an - der Client spielte mit SEINEM Modus
+	# und SEINER Schwierigkeit (Beleg: lan_recon.md §5).
+	coop_init.rpc(net_seed, chests, zone_data, biome, map_id, mode, diff, rdiff, season)
+	print("[LAN][INIT-OUT] mode=%d grad=%d runden_grad=%s season=%s karte=%s" % [
+		mode, diff, rdiff, season, map_id])
+
+@rpc("authority", "call_remote", "reliable")
+func coop_init(net_seed: int, chests: PackedFloat32Array, zone_data: PackedFloat32Array, biome: String, map_id: String = "", mode: int = 0, diff: int = 1, rdiff: String = "normal", season: String = "") -> void:
+	coop_init_received.emit(net_seed, chests, zone_data, biome, map_id, mode, diff, rdiff, season)
 
 func h_send_world(score_v: int, combo_v: int, biome: String, frz: float, rap: float, gold: float, bhp: int, bmx: int) -> void:
 	coop_world.rpc(score_v, combo_v, biome, frz, rap, gold, bhp, bmx)
 
-func h_send_my_player(pos: Vector2, hp: int, mx: int, weapon: String, angle: float, shield: int) -> void:
-	coop_player.rpc(pos.x, pos.y, hp, mx, weapon, angle, shield)
 
-func h_send_mobs(data: PackedFloat32Array) -> void:
+func h_send_mobs(data: PackedByteArray) -> void:
 	if multiplayer.get_peers().is_empty():
 		return
 	coop_mobs.rpc(data)
@@ -348,8 +429,8 @@ func h_send_items(data: PackedFloat32Array, types: PackedStringArray, rarities: 
 		return
 	coop_items.rpc(data, types, rarities)
 
-func h_send_shot(x: float, y: float, angle: float) -> void:
-	coop_shot.rpc(x, y, angle)
+func h_send_shot(x: float, y: float, angle: float, slot: int = -1) -> void:
+	coop_shot.rpc(x, y, angle, slot)
 
 # v1.61 (C3): Gegner-Geschoss an die Clients spiegeln (nur Optik, kein Schaden).
 func h_send_enemy_shot(x: float, y: float, angle: float, speed: float) -> void:
@@ -477,35 +558,121 @@ func coop_chest_open(pos: Vector2) -> void:
 	chest_open_request_received.emit(pos)
 
 func get_local_ip() -> String:
+	# v1.88: Vorher gewann die ERSTE 192.168./10./172.-Adresse - bei aktivem
+	# NordVPN war das 10.180.x (VPN-Adapter) und das Handy verband ins Leere.
+	# Jetzt: echtes LAN (192.168) vor 172.16-31 vor 10.x, VPN-/VM-Adapter hinten.
+	var kandidaten: Array = []
 	for iface in IP.get_local_interfaces():
-		if not bool(iface.get("loopback", false)):
-			var addrs = iface.get("addresses", [])
-			for a in addrs:
-				var s := str(a)
-				if s.begins_with("192.168.") or s.begins_with("10.") or s.begins_with("172."):
-					return s
-	for iface in IP.get_local_interfaces():
-		var addrs2 = iface.get("addresses", [])
-		for a in addrs2:
-			if not str(a).begins_with("127."):
-				return str(a)
+		if bool(iface.get("loopback", false)):
+			continue
+		var nm: String = str(iface.get("name", "")).to_lower()
+		var strafe: int = 0
+		if nm.contains("vpn") or nm.contains("nord") or nm.contains("wireguard") 				or nm.contains("tap") or nm.contains("virtualbox") or nm.contains("vethernet") 				or nm.contains("vmware") or nm.contains("hyper-v") or nm.contains("wsl") or nm.contains("docker") or nm.contains("default switch"):
+			strafe = 100
+		if nm.begins_with("{"):
+			strafe += 150   # GUID-Adapter (Hyper-V/WSL) ohne Klarnamen
+		for a in iface.get("addresses", []):
+			var ip_s := str(a)
+			if ip_s.begins_with("127."):
+				continue
+			var p: int = 600
+			if ip_s.begins_with("192.168.56."):
+				p = 900         # VirtualBox Host-Only
+			elif ip_s.begins_with("192.168."):
+				p = 1           # echtes Heim-LAN -> klare Prioritaet
+			elif ip_s.begins_with("169.254."):
+				p = 950         # link-local
+			elif ip_s.begins_with("172."):
+				p = 8   # inkl. Hotspot 172.19.x; WSL/Hyper-V/VPN werden ueber den NAMEN (GUID/vEthernet) aussortiert
+			elif ip_s.begins_with("10.5."):
+				p = 950         # v1.94: NordLynx/NordVPN typisch 10.5.0.0/24 -> hinten
+			elif ip_s.begins_with("10."):
+				p = 400         # VPN oft 10.x
+			elif ip_s.begins_with("100."):
+				p = 5           # v1.94: CGNAT/Tethering (Handy-Hotspot, Mobil) = echtes Geraete-Netz -> vorne
+			if ip_s.ends_with(".1"):
+				p += 400   # .1 = typische vSwitch-/Host-Gateway (WSL/Hyper-V/VBox), selten echter Client
+			kandidaten.append([p + strafe, ip_s, nm])
+	if OS.get_environment("COMIC_IPDEBUG") != "":
+		for _k in kandidaten:
+			print("[NET][IPDBG] score=%d ip=%s name=%s" % [int(_k[0]), str(_k[1]), str(_k[2])])
+	kandidaten.sort_custom(func(a, b): return int(a[0]) < int(b[0]))
+	if kandidaten.size() > 0:
+		var best: Array = kandidaten[0]
+		print("[NET][IP] gewaehlt=%s iface=%s kandidaten=%d" % [str(best[1]), str(best[2]), kandidaten.size()])
+		return str(best[1])
 	return "127.0.0.1"
 
+
 # ---------- RPCs: Host -> Client (Autoritaet = Server) ----------
-@rpc("authority", "call_remote", "reliable")
-func coop_init(net_seed: int, chests: PackedFloat32Array, zone_data: PackedFloat32Array, biome: String, map_id: String = "") -> void:
-	coop_init_received.emit(net_seed, chests, zone_data, biome, map_id)
 
 @rpc("authority", "call_remote", "reliable")
 func coop_world(score_v: int, combo_v: int, biome: String, frz: float, rap: float, gold: float, bhp: int, bmx: int) -> void:
 	world_synced.emit(score_v, combo_v, biome, frz, rap, gold, bhp, bmx)
 
-@rpc("authority", "call_remote", "unreliable")
-func coop_player(x: float, y: float, hp: int, mx: int, weapon: String, angle: float, shield: int) -> void:
-	my_player_synced.emit(x, y, hp, mx, weapon, angle, shield)
+
+# v1.70 (E4): Rundenzustand. Vorher gab es KEINEN Kanal dafuer - der Client
+# kannte weder Rundennummer noch Monsterzahl noch Rundenende.
+func h_send_round(runde: int, am_leben: int, gesamt: int, getoetet: int, phase: String, muenzen: int) -> void:
+	coop_round.rpc(runde, am_leben, gesamt, getoetet, phase, muenzen)
+
+@rpc("authority", "call_remote", "reliable")
+func coop_round(runde: int, am_leben: int, gesamt: int, getoetet: int, phase: String, muenzen: int) -> void:
+	round_synced.emit(runde, am_leben, gesamt, getoetet, phase, muenzen)
+
+
+# v1.70 (E6): Runden-Shop zwischen Host und Client.
+# Der Client konnte den Shop weder oeffnen noch kaufen - er pausierte nur
+# lokal beim Host. Jetzt: Oeffnen/Schliessen, Zustand und Kaufanfragen.
+# v1.70 (E12): Lobby zeigt die Host-Einstellungen (Modus, Grad, Jahreszeit, Karte).
+# Vorher erfuhr der Client sie erst beim Run-Start (coop_init).
+func h_send_lobby_settings(mode: int, diff: int, rdiff: String, season: String, map_id: String) -> void:
+	coop_lobby_settings.rpc(mode, diff, rdiff, season, map_id)
+	print("[LOBBY][EINST] out mode=%d grad=%d runden_grad=%s season=%s karte=%s" % [mode, diff, rdiff, season, map_id])
+
+@rpc("authority", "call_remote", "reliable")
+func coop_lobby_settings(mode: int, diff: int, rdiff: String, season: String, map_id: String) -> void:
+	lobby_settings_received.emit(mode, diff, rdiff, season, map_id)
+
+
+# v1.70 (E10): Pause des Hosts
+func h_send_pause(an: bool) -> void:
+	coop_pause.rpc(an)
+	print("[PAUSE][NET] out an=%s" % str(an))
+
+@rpc("authority", "call_remote", "reliable")
+func coop_pause(an: bool) -> void:
+	pause_synced.emit(an)
+
+
+func h_send_round_shop_open(offen: bool) -> void:
+	coop_round_shop_open.rpc(offen)
+	print("[WSHOP][NET] out offen=%s" % str(offen))
+
+@rpc("authority", "call_remote", "reliable")
+func coop_round_shop_open(offen: bool) -> void:
+	round_shop_open_received.emit(offen)
+
+func h_send_round_shop_state(sk: PackedStringArray, sv: PackedInt32Array, herzen: int, leben: int, schild: int, muenzen: int) -> void:
+	coop_round_shop_state.rpc(sk, sv, herzen, leben, schild, muenzen)
+
+@rpc("authority", "call_remote", "reliable")
+func coop_round_shop_state(sk: PackedStringArray, sv: PackedInt32Array, herzen: int, leben: int, schild: int, muenzen: int) -> void:
+	round_shop_state_received.emit(sk, sv, herzen, leben, schild, muenzen)
+
+func c_send_round_buy(kind: String, id: String, rar: String, rabatt: bool) -> void:
+	c_round_buy.rpc_id(1, kind, id, rar, rabatt)
+	print("[WSHOP][NET] kauf_anfrage kind=%s id=%s rar=%s rabatt=%s" % [kind, id, rar, str(rabatt)])
+
+@rpc("any_peer", "call_remote", "reliable")
+func c_round_buy(kind: String, id: String, rar: String, rabatt: bool) -> void:
+	if not multiplayer.is_server():
+		return
+	round_buy_requested.emit(multiplayer.get_remote_sender_id(), kind, id, rar, rabatt)
+
 
 @rpc("authority", "call_remote", "unreliable")
-func coop_mobs(data: PackedFloat32Array) -> void:
+func coop_mobs(data: PackedByteArray) -> void:
 	mobs_synced.emit(data)
 
 @rpc("authority", "call_remote", "unreliable")
@@ -513,8 +680,8 @@ func coop_items(data: PackedFloat32Array, types: PackedStringArray, rarities: Pa
 	items_synced.emit(data, types, rarities)
 
 @rpc("authority", "call_remote", "unreliable")
-func coop_shot(x: float, y: float, angle: float) -> void:
-	shot_synced.emit(x, y, angle)
+func coop_shot(x: float, y: float, angle: float, slot: int = -1) -> void:
+	shot_synced.emit(x, y, angle, slot)
 
 @rpc("authority", "call_remote", "reliable")
 func coop_over() -> void:

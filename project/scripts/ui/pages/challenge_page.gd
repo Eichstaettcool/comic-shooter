@@ -13,14 +13,38 @@ extends RefCounted
 #       Fuss: ZURUECK              (fester Fuss, kein Scrollbereich)
 var host: Node = null
 
-const CARD_W := 560
-const CARD_H := 292
+const CARD_W := 800
+const CARD_H := 236
+# v1.70 (A2): Kategorie je Motiv - Farbe der Icon-Kachel und des Kartenrahmens.
+# Die Kategorie sagt in einem Blick, WORUM es geht (Waffe / Abwehr / Zeit /
+# Belohnung / Leben / Boss).
+const KATEGORIE := {
+	"revolver": { "farbe": Color(0.62, 0.34, 0.18), "name": "WAFFE" },
+	"shotgun": { "farbe": Color(0.62, 0.34, 0.18), "name": "WAFFE" },
+	"dagger": { "farbe": Color(0.48, 0.30, 0.62), "name": "WAFFE" },
+	"fist": { "farbe": Color(0.62, 0.34, 0.18), "name": "NAHKAMPF" },
+	"shield": { "farbe": Color(0.24, 0.36, 0.56), "name": "ABWEHR" },
+	"armor": { "farbe": Color(0.24, 0.36, 0.56), "name": "ABWEHR" },
+	"anvil": { "farbe": Color(0.30, 0.34, 0.42), "name": "ZAEHIGKEIT" },
+	"clock": { "farbe": Color(0.16, 0.44, 0.48), "name": "TEMPO" },
+	"coins": { "farbe": Color(0.58, 0.44, 0.12), "name": "BEUTE" },
+	"wallet": { "farbe": Color(0.58, 0.44, 0.12), "name": "BEUTE" },
+	"chest": { "farbe": Color(0.58, 0.44, 0.12), "name": "BEUTE" },
+	"target": { "farbe": Color(0.56, 0.22, 0.24), "name": "KOPFGELD" },
+	"heart_spark": { "farbe": Color(0.56, 0.20, 0.34), "name": "LEBEN" },
+	"no_potion": { "farbe": Color(0.20, 0.46, 0.40), "name": "VORRAT" },
+	"crown": { "farbe": Color(0.46, 0.24, 0.56), "name": "BOSS" },
+}
 const ChalRunScript = preload("res://scripts/core/challenge_run.gd")
 const ChalScript = preload("res://scripts/core/challenge_run.gd")
 const ICON_PX := 128
+# v1.70 (A3): preload statt class_name - eine neue Klasse im globalen Cache
+# braucht einen Editor-Import, preload wirkt sofort.
+const ChalReward = preload("res://scripts/ui/overlays/chal_reward.gd")
 
 var _cards: Array = []
 var _scroll: SmoothScroll = null
+var _anim_laeuft: bool = false
 var _gem_chip: PanelContainer = null
 var _count_chip: PanelContainer = null
 var _back: Button = null
@@ -67,7 +91,7 @@ func _create_challenge_page() -> void:
 
 	var grid := GridContainer.new()
 	grid.name = "ChalGrid"
-	grid.columns = 3
+	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 18)
 	grid.add_theme_constant_override("v_separation", 14)
 	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -92,51 +116,91 @@ func _create_challenge_page() -> void:
 	foot.add_child(_back)
 
 	page.hide()
-	print("[CHAL][BAU] seite=challenges karten=%d raster=3x%d scroll=ja" % [_cards.size(), int(ceil(float(_cards.size()) / 3.0))])
+	print("[CHAL][BAU] seite=challenges karten=%d raster=2x%d scroll=ja" % [_cards.size(), int(ceil(float(_cards.size()) / 2.0))])
 	# v1.46 (C4): Kopfzeile (Titel + Chips) und Fuss (ZURUECK) stehen ausserhalb
 	# des Scrollbereichs - nur das Raster bewegt sich.
 	print("[SCROLL][FIX] titel=true chips=true fuss=true scroll_kind=grid")
 
 
+func _kategorie(icon_kind: String) -> Dictionary:
+	return KATEGORIE.get(icon_kind, { "farbe": Color(0.28, 0.30, 0.36), "name": "AUFGABE" })
+
+
+func _badge(text: String, farbe: Color, size: int = 19) -> PanelContainer:
+	# Zustands-Abzeichen oben rechts - gleiche Chip-Optik wie der Rest der UI.
+	var chip: PanelContainer = host._make_chip(text, farbe, size)
+	return chip
+
+
 func _make_card(d: Dictionary) -> Control:
+	# v1.70 (A2): Karte neu aufgebaut.
+	#   links  Icon-Kachel (128 px) mit Kategorie-Farbe
+	#   rechts Name + Zustands-Abzeichen, Ziel-Zeile, Fortschritt, Stufe + START
+	# Alles auf festen Breiten, damit das 3er-Raster nicht wandert.
+	var kat: Dictionary = _kategorie(str(d.get("icon", "")))
 	var card := PanelContainer.new()
 	card.name = "ChalCard_" + str(d["id"])
 	card.custom_minimum_size = Vector2(CARD_W, CARD_H)
 	card.mouse_filter = Control.MOUSE_FILTER_STOP
 	card.add_theme_stylebox_override("panel",
-		host._comic_panel_sb(Color(0.10, 0.11, 0.16, 0.96), Color(0.30, 0.32, 0.38), 4, 12))
+		host._comic_panel_sb(Color(0.10, 0.11, 0.16, 0.96), (kat["farbe"] as Color).lightened(0.25), 4, 12))
 	card.gui_input.connect(_on_card_input.bind(str(d["id"])))
 
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
+	row.add_theme_constant_override("separation", 14)
 	card.add_child(row)
 
-	# Icon links, 128 px
+	# --- Icon-Kachel ---
+	var tile := PanelContainer.new()
+	tile.name = "ChalTile_" + str(d["id"])
+	tile.custom_minimum_size = Vector2(144, 144)
+	tile.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var tsb := StyleBoxFlat.new()
+	tsb.bg_color = (kat["farbe"] as Color).darkened(0.35)
+	tsb.border_color = (kat["farbe"] as Color).lightened(0.35)
+	tsb.set_border_width_all(4)
+	tsb.set_corner_radius_all(10)
+	tile.add_theme_stylebox_override("panel", tsb)
+	row.add_child(tile)
+
 	var icon := TextureRect.new()
 	icon.texture = TextureManager.get_texture("chal_" + str(d["icon"]))
-	icon.custom_minimum_size = Vector2(ICON_PX, ICON_PX)
+	icon.custom_minimum_size = Vector2(ICON_PX, ICON_PX)   # 1:1, kein NEAREST-Verkleinern
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(icon)
+	tile.add_child(icon)
 
-	# Rechts: Name / Beschreibung / Fortschritt / Belohnung
+	# --- rechte Spalte ---
 	var col := VBoxContainer.new()
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.add_theme_constant_override("separation", 4)
+	col.add_theme_constant_override("separation", 6)
 	row.add_child(col)
+
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	col.add_child(head)
 
 	var name_lbl := Label.new()
 	name_lbl.text = str(d["name"])
-	name_lbl.label_settings = host._make_label_settings(30, Color(1.0, 0.86, 0.40), 6)
-	col.add_child(name_lbl)
+	name_lbl.label_settings = host._make_label_settings(34, Color(1.0, 0.86, 0.40), 6)
+	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_lbl.clip_text = true
+	head.add_child(name_lbl)
+
+	var state_badge := _badge("OFFEN", Color(0.22, 0.24, 0.30), 22)
+	head.add_child(state_badge)
+
+	var cat_lbl := Label.new()
+	cat_lbl.text = str(kat["name"])
+	cat_lbl.label_settings = host._make_label_settings(22, (kat["farbe"] as Color).lightened(0.55), 3)
+	col.add_child(cat_lbl)
 
 	var desc := Label.new()
 	desc.text = ChalScript.desc_for(str(d["id"]), "normal")
-	desc.label_settings = host._make_label_settings(20, Color(0.86, 0.90, 0.94), 4)
+	desc.label_settings = host._make_label_settings(24, Color(0.86, 0.90, 0.94), 4)
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc.custom_minimum_size = Vector2(CARD_W - ICON_PX - 56, 52)
+	desc.custom_minimum_size = Vector2(CARD_W - 144 - 64, 62)
 	desc.max_lines_visible = 2
 	col.add_child(desc)
 
@@ -145,7 +209,7 @@ func _make_card(d: Dictionary) -> Control:
 	col.add_child(prow)
 
 	var bar := ProgressBar.new()
-	bar.custom_minimum_size = Vector2(0, 18)
+	bar.custom_minimum_size = Vector2(0, 20)
 	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bar.show_percentage = false
@@ -166,62 +230,57 @@ func _make_card(d: Dictionary) -> Control:
 
 	var prog := Label.new()
 	prog.text = "0/%d" % ziel_n
-	prog.label_settings = host._make_label_settings(22, Color(0.92, 0.95, 1.0), 4)
-	prog.custom_minimum_size = Vector2(96, 0)
+	prog.label_settings = host._make_label_settings(24, Color(0.92, 0.95, 1.0), 4)
+	prog.custom_minimum_size = Vector2(110, 0)
 	prog.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_RIGHT
 	prow.add_child(prog)
 
+	# Belohnung in der Fortschritts-Zeile - so bleibt die Knopfzeile schmal
+	# genug fuer 560 px Kartenbreite (sonst waechst die Karte und das 3er-Raster
+	# laeuft rechts aus dem Bild).
+	var reward: PanelContainer = host._make_chip("%d ◆" % int((d["gems"] as Array)[1]), Color(0.22, 0.36, 0.52), 24)
+	prow.add_child(reward)
+
 	var brow := HBoxContainer.new()
-	brow.add_theme_constant_override("separation", 8)
+	brow.add_theme_constant_override("separation", 6)
 	col.add_child(brow)
 
-	var state_lbl := Label.new()
-	state_lbl.text = "GESPERRT"
-	state_lbl.label_settings = host._make_label_settings(19, Color(0.72, 0.76, 0.80), 4)
-	state_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	state_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	# Kein Mindestbreiten-Zwang: sonst schiebt die lange Beschriftung das
-	# Raster ueber den Rand (gemessen: inhalt 1950 px bei 1920 px Canvas).
-	state_lbl.clip_text = true
-	brow.add_child(state_lbl)
+	var sp1 := Control.new()
+	sp1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sp1.custom_minimum_size = Vector2(0, 1)
+	brow.add_child(sp1)
 
-	var reward: PanelContainer = host._make_chip("%d ◆" % int((d["gems"] as Array)[1]), Color(0.22, 0.36, 0.52), 22)
-	brow.add_child(reward)
-
-	# --- v1.45 (C2): Stufenwahl + START (Spielmodus, nicht nur Anzeige) ---
-	var srow := HBoxContainer.new()
-	srow.name = "Stufen_" + str(d["id"])
-	srow.add_theme_constant_override("separation", 6)
-	col.add_child(srow)
+	# Stufenwahl
 	var stufe_btns: Dictionary = {}
 	for sk in ChalRunScript.STUFEN:
-		var bl: Button = host._make_pixel_button(str(ChalRunScript.STUFEN_LABEL[sk]), Color(0.20, 0.24, 0.32), 18)
+		var bl: Button = host._make_pixel_button(str(ChalRunScript.STUFEN_LABEL[sk]), Color(0.20, 0.24, 0.32), 22)
 		bl.name = "Stufe_%s_%s" % [str(d["id"]), str(sk)]
-		bl.custom_minimum_size = Vector2(80, 44)
+		bl.custom_minimum_size = Vector2(104, 52)
 		bl.pressed.connect(_on_stufe.bind(str(d["id"]), str(sk)))
-		srow.add_child(bl)
+		brow.add_child(bl)
 		stufe_btns[str(sk)] = bl
-	var spacer2 := Control.new()
-	spacer2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	spacer2.custom_minimum_size = Vector2(0, 1)
-	srow.add_child(spacer2)
-	var start_btn: Button = host._make_pixel_button("START", Color(0.22, 0.62, 0.34), 24)
+
+	var start_btn: Button = host._make_pixel_button("START", Color(0.22, 0.62, 0.34), 26)
 	start_btn.name = "ChalStart_" + str(d["id"])
-	start_btn.custom_minimum_size = Vector2(126, 46)
+	start_btn.custom_minimum_size = Vector2(150, 54)
 	start_btn.pressed.connect(_on_start.bind(str(d["id"])))
-	srow.add_child(start_btn)
+	brow.add_child(start_btn)
 
 	_cards.append({
-		"id": str(d["id"]), "card": card, "icon": icon, "name": name_lbl, "desc": desc,
-		"bar": bar, "prog": prog, "state": state_lbl, "reward": reward,
+		"id": str(d["id"]), "card": card, "icon": icon, "tile": tile, "name": name_lbl,
+		"desc": desc, "bar": bar, "prog": prog, "state": state_badge, "reward": reward,
 		"goal": ziel_n, "unit": ChalRunScript.unit_of(str(d["id"])),
-		"chips": int((d["gems"] as Array)[1]),
+		"chips": int((d["gems"] as Array)[1]), "kategorie": kat,
 		"stufe": "normal", "stufe_btns": stufe_btns, "start": start_btn,
 		"def": d,
 	})
-	# v1.46 (C2): Ziehen muss AUCH auf einer Karte funktionieren. Die Karte
-	# laesst Ereignisse durch (PASS), und alles ausser den Knoepfen ist IGNORE -
-	# sonst schluckt die Karte den Zug und der Scrollbereich bekommt ihn nie.
+	var _min_w: float = card.get_combined_minimum_size().x
+	if _min_w > float(CARD_W) + 0.5:
+		print("[CHAL][FEHLER] id=%s karte_zu_breit min=%.0f soll=%d" % [str(d["id"]), _min_w, CARD_W])
+	print("[CHAL][KARTE] id=%s motiv=%s kategorie=%s breite=%d min=%.0f hoehe=%d stufen=%d" % [
+		str(d["id"]), str(d.get("icon", "?")), str(kat["name"]), CARD_W, _min_w, CARD_H, stufe_btns.size()])
+	# Ziehen muss AUCH auf einer Karte funktionieren - Karte laesst Ereignisse
+	# durch (PASS), alles ausser den Knoepfen ist IGNORE.
 	card.mouse_filter = Control.MOUSE_FILTER_PASS
 	for n in card.find_children("*", "Control", true, false):
 		if n is Button:
@@ -302,9 +361,17 @@ func refresh_challenges_ui() -> void:
 	if cl:
 		cl.text = "ERLEDIGT %d/%d" % [erl, _cards.size()]
 
+	var anim_kandidat: Dictionary = {}
 	for c in _cards:
 		var id: String = str(c["id"])
 		var state: String = str(gm.call("chal_state", id))
+		# v1.70 (A3): genau eine Aufgabe je Durchlauf, die noch keine Animation
+		# hatte - der Marker liegt im Profil (chal_anim_seen).
+		if state == "ERLEDIGT" and anim_kandidat.is_empty() and gm.has_method("chal_anim_seen"):
+			if bool(gm.call("chal_anim_seen", id)):
+				print("[CHAL][ANIM] id=%s uebersprungen=true grund=schon_gezeigt" % id)
+			else:
+				anim_kandidat = c
 		var prog: int = int(gm.call("chal_progress", id))
 		var goal: int = int(c["goal"])
 		var card: PanelContainer = c["card"]
@@ -312,7 +379,7 @@ func refresh_challenges_ui() -> void:
 		var name_lbl: Label = c["name"]
 		var bar: ProgressBar = c["bar"]
 		var prog_lbl: Label = c["prog"]
-		var state_lbl: Label = c["state"]
+		var state_lbl: PanelContainer = c["state"]
 		var reward: PanelContainer = c["reward"]
 		_on_stufe(id, str(c.get("stufe", "normal")))
 		var ziel: int = ChalRunScript.ziel_of(id, str(c.get("stufe", "normal")))
@@ -322,12 +389,14 @@ func refresh_challenges_ui() -> void:
 		bar.value = clampi(prog, 0, ziel)
 		prog_lbl.text = "%d/%d" % [clampi(prog, 0, ziel), ziel]
 		# --- Zustand sichtbar machen (C6) ---
+		var kat_farbe: Color = (c.get("kategorie", {}) as Dictionary).get("farbe", Color(0.28, 0.30, 0.36))
+		var tile: PanelContainer = c["tile"]
 		match state:
 			"LAEUFT":
 				card.add_theme_stylebox_override("panel",
 					host._comic_panel_sb(Color(0.12, 0.12, 0.16, 0.98), Color(0.98, 0.80, 0.22), 5, 12))
-				state_lbl.text = "LAEUFT  " + str(c["unit"])
-				state_lbl.add_theme_color_override("font_color", Color(0.98, 0.86, 0.40))
+				_badge_set(state_lbl, "LAEUFT", Color(0.52, 0.42, 0.10))
+				_tile_stil(tile, kat_farbe, 1.0)
 				icon.modulate = Color(1, 1, 1)
 				name_lbl.modulate = Color(1, 1, 1)
 				reward.modulate = Color(1, 1, 1)
@@ -335,8 +404,8 @@ func refresh_challenges_ui() -> void:
 			"ERLEDIGT":
 				card.add_theme_stylebox_override("panel",
 					host._comic_panel_sb(Color(0.10, 0.16, 0.12, 0.98), Color(0.30, 0.78, 0.45), 5, 12))
-				state_lbl.text = "✓  ABHOLEN"
-				state_lbl.add_theme_color_override("font_color", Color(0.55, 1.0, 0.65))
+				_badge_set(state_lbl, "✓ ABHOLEN", Color(0.16, 0.48, 0.26))
+				_tile_stil(tile, Color(0.20, 0.52, 0.28), 1.0)
 				icon.modulate = Color(1, 1, 1)
 				name_lbl.modulate = Color(1, 1, 1)
 				reward.modulate = Color(1.25, 1.25, 1.15)
@@ -344,28 +413,85 @@ func refresh_challenges_ui() -> void:
 			"BELOHNT":
 				card.add_theme_stylebox_override("panel",
 					host._comic_panel_sb(Color(0.09, 0.09, 0.11, 0.96), Color(0.35, 0.36, 0.40), 4, 12))
-				state_lbl.text = "✓  BELOHNT"
-				state_lbl.add_theme_color_override("font_color", Color(0.66, 0.70, 0.74))
+				_badge_set(state_lbl, "✓ BELOHNT", Color(0.24, 0.26, 0.30))
+				_tile_stil(tile, Color(0.24, 0.26, 0.30), 0.6)
 				icon.modulate = Color(0.55, 0.58, 0.60)
 				name_lbl.modulate = Color(0.62, 0.64, 0.68)
 				reward.modulate = Color(0.55, 0.58, 0.62)
 				_bar_fill(bar, Color(0.42, 0.46, 0.50))
 			_:
 				card.add_theme_stylebox_override("panel",
-					host._comic_panel_sb(Color(0.09, 0.09, 0.12, 0.96), Color(0.28, 0.30, 0.36), 4, 12))
-				state_lbl.text = "🔒  GESPERRT"
-				state_lbl.add_theme_color_override("font_color", Color(0.70, 0.72, 0.78))
-				icon.modulate = Color(0.45, 0.47, 0.52)
-				name_lbl.modulate = Color(0.60, 0.62, 0.68)
-				reward.modulate = Color(0.55, 0.58, 0.62)
+					host._comic_panel_sb(Color(0.09, 0.09, 0.12, 0.96), kat_farbe.darkened(0.35), 4, 12))
+				_badge_set(state_lbl, "GESPERRT", Color(0.20, 0.22, 0.28))
+				_tile_stil(tile, kat_farbe, 0.55)
+				icon.modulate = Color(0.55, 0.57, 0.62)
+				name_lbl.modulate = Color(0.70, 0.72, 0.78)
+				reward.modulate = Color(0.60, 0.62, 0.66)
 				_bar_fill(bar, Color(0.40, 0.42, 0.48))
-		print("[CHAL][KARTE] id=%s icon_px=%d name_px=30 desc_zeilen=%d fortschritt=ja belohnung=ja zustand=%s" % [
+		print("[CHAL][KARTE] id=%s icon_px=%d name_px=34 desc_zeilen=%d fortschritt=ja belohnung=ja zustand=%s" % [
 			id, ICON_PX, mini(2, int((c["desc"] as Label).get_line_count())), state])
+	if not anim_kandidat.is_empty():
+		_play_anim(anim_kandidat)
+
+
+func _play_anim(c: Dictionary) -> void:
+	# v1.70 (A3): Belohnungs-Animation genau einmal je Aufgabe. Der Marker wird
+	# VOR dem Abspielen gesetzt (sonst spielt sie nach einem Abbruch erneut).
+	if _anim_laeuft:
+		print("[CHAL][ANIM] id=%s uebersprungen=true grund=laeuft_schon" % str(c.get("id", "?")))
+		return
+	var gm = host.game_manager
+	if gm == null or host.challenge_page == null:
+		return
+	var id: String = str(c["id"])
+	var def: Dictionary = c.get("def", {})
+	var tex: Texture2D = null
+	var icon: TextureRect = c["icon"]
+	if icon != null:
+		tex = icon.texture
+	_anim_laeuft = true
+	gm.call("chal_mark_anim", id)
+	var ov = ChalReward.new()
+	# Direkt unter ui_manager (kein Container) - die Seite selbst ist ein
+	# PanelContainer und wuerde den Schleier auf ihren Innenbereich zwingen.
+	host.add_child(ov)
+	ov.setup(host, id, str(def.get("name", id)), int(c["chips"]), tex)
+	ov.start()
+	var tree := host.get_tree()
+	if tree != null:
+		tree.create_timer(2.6).timeout.connect(func() -> void: _anim_laeuft = false)
 
 
 func desc_lines(c: Dictionary) -> int:
 	var d: Label = c["desc"]
 	return int(d.get_line_count())
+
+
+func _badge_set(chip: PanelContainer, text: String, bg: Color) -> void:
+	# Zustands-Abzeichen umschalten (Text + Farbe) - der Chip haelt sein Label
+	# in get_meta("label") (ui_manager._make_chip).
+	if chip == null:
+		return
+	var lbl = chip.get_meta("label")
+	if lbl is Label:
+		(lbl as Label).text = text
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.set_corner_radius_all(8)
+	sb.set_border_width_all(2)
+	sb.border_color = bg.darkened(0.4)
+	chip.add_theme_stylebox_override("panel", sb)
+
+
+func _tile_stil(tile: PanelContainer, farbe: Color, dim: float) -> void:
+	if tile == null:
+		return
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = farbe.darkened(0.35 + (1.0 - dim) * 0.35)
+	sb.border_color = farbe.lightened(0.30) if dim >= 0.9 else farbe.darkened(0.2)
+	sb.set_border_width_all(4)
+	sb.set_corner_radius_all(10)
+	tile.add_theme_stylebox_override("panel", sb)
 
 
 func _bar_fill(bar: ProgressBar, col: Color) -> void:

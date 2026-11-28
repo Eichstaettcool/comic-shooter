@@ -95,7 +95,7 @@ func _create_maps_page() -> void:
 			card.add_child(srow)
 			var sbtns: Array = []
 			if host.game_manager != null and host.game_manager.seasons_enabled(str(m["id"])):
-				for se in host.game_manager.SEASONS:
+				for se in host.game_manager.season_entries(str(m["id"])):
 					var sb2 = host._make_styled_button(str(se["name"]).substr(0, 4), Color(0.20, 0.24, 0.30), 17)
 					sb2.custom_minimum_size = Vector2(68, 40)
 					sb2.tooltip_text = str(se["name"]) + " — " + str(se["desc"])
@@ -176,7 +176,7 @@ func refresh_maps_ui() -> void:
 			var sel: String = str(host.game_manager.planet_season(planet))
 			var btns: Array = c["season_btns"]
 			for i in range(btns.size()):
-				var se: Dictionary = host.game_manager.SEASONS[i]
+				var se: Dictionary = (host.game_manager.season_entries(planet) as Array)[i]
 				var sid := str(se["id"])
 				var un: bool = host.game_manager.is_season_unlocked(planet, sid)
 				var bb: Button = btns[i]
@@ -198,7 +198,8 @@ func refresh_maps_ui() -> void:
 			var pool_txt: Array = host.game_manager.season_pool(planet)
 			var modus: String = host.game_manager.season_mode_of(planet)
 			hint.text = "Aktiv: " + host.game_manager.season_name(sel) + "  ·  " + modus.to_upper()
-			hint.text += "  ·  frei: " + str(pool_txt.size()) + "/4"
+			# v1.80: Nenner aus der Zustandsliste des Planeten, nicht fest 4
+			hint.text += "  ·  frei: " + str(pool_txt.size()) + "/" + str(host.game_manager.season_entries(planet).size())
 			# FEST / WECHSELND
 			if c.has("mode_btns"):
 				var mbtns: Array = c["mode_btns"]

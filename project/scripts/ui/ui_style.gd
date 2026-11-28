@@ -6,6 +6,55 @@ extends RefCounted
 const COMIC_YELLOW := Color(0.99, 0.80, 0.22)
 const COMIC_PAPER := Color(0.09, 0.12, 0.21)
 
+# ---------------------------------------------------------------------------
+# v1.88 — DESIGN-TOKENS (P0 aus PLAN_V188)
+# EINE Quelle für Farben, Maße und Schriftgrößen. Wer eine Zahl oder Farbe
+# direkt in ein UI schreibt, umgeht das System und das Bild wirkt wieder
+# zusammengeschustert. Neue Werte gehören HIERHER, nicht in die Oberfläche.
+# ---------------------------------------------------------------------------
+# Farben
+const TEXT := Color(1.0, 1.0, 1.0)
+const TEXT_DIM := Color(0.78, 0.82, 0.90)
+const INK := Color(0.06, 0.05, 0.10)          # Comic-Outline, fast schwarz
+const GOLD := Color(1.0, 0.85, 0.30)          # Münzen, Belohnung
+const ROT := Color(0.92, 0.23, 0.30)          # HP, Gefahr
+const ROT_KRITISCH := Color(0.62, 0.10, 0.14)
+const GRUEN := Color(0.24, 0.78, 0.42)        # Score, Erfolg
+const BLAU := Color(0.36, 0.62, 0.98)         # Sekundär, Sitz
+const CYAN := Color(0.55, 0.95, 1.0)          # Waffe, Info
+const PANEL_BG := Color(0.09, 0.12, 0.21, 0.72)
+const BG_OBEN := Color(0.12, 0.16, 0.28)      # Controller-Hintergrund
+const BG_UNTEN := Color(0.03, 0.04, 0.07)
+
+# Maße (Basis 1920x1080, über k() mitskaliert)
+const RAND := 34.0            # Außenabstand zum Bildrand
+const GAP_S := 8.0
+const GAP_M := 14.0
+const GAP_L := 24.0
+const RADIUS_S := 7.0
+const RADIUS_M := 12.0
+const RADIUS_L := 16.0
+const BORDER_S := 2.0
+const BORDER_M := 4.0
+const BORDER_L := 7.0
+const TOUCH_MIN := 96.0       # kleinste antippbare Fläche (Basis 1080 kurze Kante)
+const SAFE_PCT := 0.03        # Sicherheitsrand rundum als Anteil der kurzen Kante
+
+# Schriftgrößen
+const FS_XS := 22.0
+const FS_S := 26.0
+const FS_M := 30.0
+const FS_L := 36.0
+const FS_XL := 40.0
+const FS_XXL := 46.0
+
+# Skalierung: kurze Kante ist maßgeblich, damit 16:9 und 20:9 gleich aussehen.
+static func k(vp: Vector2) -> float:
+	return clampf(minf(vp.y / 900.0, vp.x / 1600.0), 0.45, 1.60)
+
+static func safe(vp: Vector2) -> float:
+	return minf(vp.x, vp.y) * SAFE_PCT
+
 # Pixel-Schrift-Cache des Shops (fruehere Member-Variablen von ui_manager).
 static var _pixel_font: Font = null
 static var _pixel_font_tried: bool = false

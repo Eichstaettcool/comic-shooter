@@ -481,9 +481,49 @@ func _fill_skills(r: int, diff: String) -> void:
 	print("[WSHOP][SKILLS] runde=%d angebot=%d stand=%s" % [r, SKILLS.size(), ",".join(stufen)])
 
 
+var _als_host: bool = false     # v1.70 (E6): Host fuehrt Client-Kaeufe aus
+
+
+func _ist_client() -> bool:
+	# v1.70 (E6): Im LAN ist der Host die Kasse - der Client fragt an.
+	if _als_host or game == null:
+		return false
+	return bool(game.get("coop_client"))
+
+
+func _client_kauf(kind: String, id: String, rar: String = "", rabatt: bool = false) -> bool:
+	if not _ist_client():
+		return false
+	NetManager.c_send_round_buy(kind, id, rar, rabatt)
+	if host != null:
+		host.show_banner(Loc.t("AN HOST GESENDET"), Color(0.55, 0.85, 1.0))
+	return true
+
+
+func ausfuehren(kind: String, id: String, rar: String = "", rabatt: bool = false) -> void:
+	# Nur Host: fuehrt einen Client-Kauf lokal aus (gleiche Funktionen wie ein
+	# eigener Klick, damit Preis/Effekt identisch sind).
+	_als_host = true
+	match kind:
+		"skill":
+			_buy_skill(id)
+		"waffe":
+			_buy_weapon(id, rar, rabatt)
+		"artikel":
+			_buy_article(id, rabatt)
+		"angebot":
+			_buy_article(id, true)
+		_:
+			print("[WSHOP][FEHLER] kauf kind=%s id=%s unbekannt" % [kind, id])
+	_als_host = false
+	_rebuild()
+
+
 func _buy_skill(id: String) -> bool:
 	if rm == null:
 		return false
+	if _client_kauf("skill", id):
+		return true
 	var r: int = int(rm.get("round_no"))
 	var diff: String = str(rm.get("difficulty"))
 	var stufe: int = int(rm.call("skill_stacks_of", id))
@@ -691,6 +731,7 @@ func _close_window() -> void:
 # ------------------------------------------------------------------
 
 func _pay(preis: int) -> bool:
+	# v1.85 (C1): bleibt nur fuer Altaufrufe - gebucht wird in RoundsShop.
 	if int(game.coins) < preis:
 		print("[WSHOP][KAUF] preis=%d guthaben=%d ok=false grund=zu_wenig_muenz" % [preis, int(game.coins)])
 		host.show_banner(Loc.t("ZU WENIG MÜNZEN"), Color(1.0, 0.5, 0.35))
@@ -699,88 +740,50 @@ func _pay(preis: int) -> bool:
 	return true
 
 
+func _kasse():
+	# v1.85 (C1): EINE Kauf-Logik fuer Panel und Handy.
+	if _rounds_shop == null:
+		_rounds_shop = ROUNDS_SHOP_SKRIPT.new()
+		_rounds_shop.host = game
+	return _rounds_shop
+
+
+const ROUNDS_SHOP_SKRIPT := preload("res://scripts/core/rounds_shop.gd")
+var _rounds_shop = null
+
+
 func _buy_weapon(key: String, rarity: String, rabatt: bool = false) -> void:
-	var wdef: Dictionary = {}
-	for e in WEAPONS:
-		if str(e["id"]) == key:
-			wdef = e
-	var rar: Dictionary = {}
-	for rr in RARITIES:
-		if str(rr["key"]) == rarity:
-			rar = rr
-	if wdef.is_empty() or rar.is_empty():
+	if _client_kauf("waffe", key, rarity, rabatt):
 		return
-	var preis: int = weapon_price(wdef, rar, int(rm.get("round_no")), str(rm.get("difficulty")))
-	if rabatt:
-		preis = maxi(1, int(round(float(preis) * 0.75 / 5.0)) * 5)
-	if preis > 0 and not _pay(preis):
+	var r: Dictionary = _kasse().kauf_fuer_sitz(int(game.my_slot), "waffe", key, rarity, rabatt)
+	if not bool(r.get("ok", false)):
+		if str(r.get("grund", "")) == "zu_teuer":
+			host.show_banner(Loc.t("ZU WENIG MÜNZEN"), Color(1.0, 0.5, 0.35))
+		_after_purchase(rabatt)
+		_close_window()
 		return
-	if is_instance_valid(game.player):
-		game.player.call("add_weapon", key)
-		(game.player.get("weapon_rarity") as Dictionary)[key] = rarity
-		host.refresh_weapon_hud(game.player.get("owned_weapons"), key)
-	var stats: Dictionary = _stat_values(key)
-	print("[WSHOP][WAFFE] key=%s seltenheit=%s schaden=%d rpm=%d preis=%d gekauft=true rest=%d" % [
-		key, rarity, maxi(1, int(round(float(stats.get("damage", 1)) * float(rar["dmg"])))),
-		int(round(60.0 / maxf(0.05, float(stats.get("cooldown", 0.4))))), preis, int(game.coins)])
-	_after_purchase(rabatt)
+	_rebuild()
+	SoundManager.play("pickup")
 	_close_window()
 
 
 func _buy_article(id: String, rabatt: bool = false) -> void:
-	var a: Dictionary = article_by_id(id)
-	if a.is_empty():
+	if _client_kauf("artikel", id, "", rabatt):
 		return
-	var r: int = int(rm.get("round_no"))
-	var preis: int = price_of(id, r, str(rm.get("difficulty")), rabatt)
-	# Grenzen vor dem Bezahlen pruefen
-	if id == "revive" and not bool(rm.can_buy_revive()):
-		print("[WSHOP][LEBEN] art=revive ok=false limite=erreicht")
-		host.show_banner(Loc.t("MAX. 2 VERSICHERUNGEN"), Color(1.0, 0.6, 0.3))
+	var r: Dictionary = _kasse().kauf_fuer_sitz(int(game.my_slot), "artikel", id, "", rabatt)
+	if not bool(r.get("ok", false)):
+		var g: String = str(r.get("grund", ""))
+		if g == "zu_teuer":
+			host.show_banner(Loc.t("ZU WENIG MÜNZEN"), Color(1.0, 0.5, 0.35))
+		elif g == "limit_leben":
+			host.show_banner(Loc.t("MAX. 2 VERSICHERUNGEN"), Color(1.0, 0.6, 0.3))
+		elif g == "limit_herzen":
+			host.show_banner(Loc.t("MAX. 5 HERZEN GEKAUFT"), Color(1.0, 0.6, 0.3))
+		_after_purchase(rabatt)
 		_close_window()
 		return
-	if id == "herz" and not bool(rm.can_buy_heart()):
-		print("[WSHOP][LEBEN] art=herz ok=false limite=erreicht")
-		host.show_banner(Loc.t("MAX. 5 HERZEN GEKAUFT"), Color(1.0, 0.6, 0.3))
-		_close_window()
-		return
-	if not _pay(preis):
-		return
-	match id:
-		"herz":
-			if is_instance_valid(game.player):
-				game.player.max_health = int(game.player.max_health) + 1
-				game.player.health = int(game.player.health) + 1
-			rm.set("hearts_bought", int(rm.get("hearts_bought")) + 1)
-			print("[WSHOP][LEBEN] art=herz wert=1 preis=%d ok=true max=%d" % [
-				preis, int(game.player.max_health)])
-		"revive":
-			rm.set("lives", int(rm.get("lives")) + 1)
-			print("[WSHOP][LEBEN] art=revive wert=%d preis=%d ok=true" % [int(rm.get("lives")), preis])
-		"schild":
-			if is_instance_valid(game.player):
-				game.player.shield = int(game.player.shield) + 2
-				game.player.shield_time = 9999.0
-			print("[WSHOP][LEBEN] art=schild wert=2 preis=%d ok=true" % preis)
-		"potion":
-			if is_instance_valid(game.player):
-				game.player.call("add_utility", "potion", 1)
-			print("[WSHOP][TRANK] art=potion effekt=1 preis=%d ok=true" % preis)
-		"bombe":
-			if is_instance_valid(game.player):
-				game.player.call("add_utility", "bomb", 1)
-			print("[WSHOP][TRANK] art=bombe effekt=1 preis=%d ok=true" % preis)
-		"frost":
-			game.freeze_time = 10.0
-			print("[WSHOP][TRANK] art=frost effekt=10s preis=%d ok=true" % preis)
-		_:
-			if id.begins_with("weapon_"):
-				_buy_weapon(id, "common", rabatt)
-				return
-			print("[WSHOP][KAUF] artikel=%s FEHLER unbekannt" % id)
-			game.coins += preis
-			return
-	_after_purchase(rabatt)
+	_rebuild()
+	SoundManager.play("pickup")
 	_close_window()
 
 
@@ -790,7 +793,7 @@ func _after_purchase(rabatt: bool) -> void:
 		print("[WSHOP][ANGEBOT] runde=%d artikel=%s gekauft=true ausverkauft=true" % [
 			int(rm.get("round_no")), str(rm.get("offer_id"))])
 	_rebuild()
-	host.update_wave_label(int(rm.get("round_no")), int(game.coins), true, -1.0, 0)
+	# v1.77 (G): kein zweiter Schreibpfad auf die Rundenzahl (Shop im Runden-Modus).
 	SoundManager.play("pickup")   # Kauf
 
 

@@ -13,9 +13,12 @@ extends RefCounted
 #
 # Rechnung (gemessen 10.11.2026: 9 Runden-Laeufe normal/Erde, score/Runde
 #   247 / 278,5 / 291 / 316 / 316 / 328,5 / 196 / 341 / 351,75 -> MEDIAN 316):
-#   Gold/Runde  = 316 * 10.5 = 3 318
-#   4 Runden    = 13 272 Gold  = 13,3 Diamanten (Kurs 1 000) >= Holzkiste (12)
-const GOLD_FAKTOR := 10.5
+#   Gold/Runde  = 316 * 2.625 = 829
+#   Holzkiste 12 Dia = 12 000 Gold = 14,5 Runden (vorher 10.5 -> 3,3 Runden)
+#   Mars 25 000 = 30 Runden · Volt 75 000 = 90 Runden
+# v1.63 (SPEC_V163 Block A1): Faktor von 10.5 auf 2.625 (minus 75 %). Die
+# Gold-Formel selbst bleibt unveraendert - eine Zahl, eine Stelle.
+const GOLD_FAKTOR := 2.625
 # Schwierigkeit zahlt MEHR, nicht weniger (vorher: hart = weniger Muenzen)
 const DIFF_MULT := { "leicht": 0.8, "normal": 1.0, "schwer": 1.4, "hardcore": 1.9 }
 # Level-Kurve: need(n) = 6000 + 3000*(n-1)

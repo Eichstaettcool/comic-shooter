@@ -326,7 +326,7 @@ func _refresh_cards(arr: Array) -> void:
 			card.get_child(0).add_child(rl)
 		# v1.42 (P2.5): Stufe + Kurzbegruendung (DE/EN ueber Loc)
 		var _desc: String = str(WeaponsModule.RARITY_DESC.get(rar, ""))
-		(rl as Label).text = "STUFE: " + host._rarity_label_de(rar) + " — " + Loc.t(_desc)
+		(rl as Label).text = Loc.fmt("STUFE: %s — %s", [Loc.t(host._rarity_label_de(rar)), Loc.t(_desc)])
 		(rl as Label).set_meta("loc_fmt", true)
 		(rl as Label).label_settings = host._make_label_settings(20, rcol.lightened(0.15), 4)
 		# v1.42 (P2.4): Werte der aktuellen Stufe nachziehen

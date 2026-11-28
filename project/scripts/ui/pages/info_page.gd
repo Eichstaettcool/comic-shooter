@@ -16,7 +16,7 @@ const SECTIONS := [
 	{
 		"key": "DIE MODI",
 		"icon": "nav_lan",
-		"de": "ENDLOS: Wellen kommen ohne Ende, jedes Level bringt drei Karten zur Auswahl (Schaden, Tempo, Herzen, Schild). WELLEN: 30 Sekunden Shop nach jeder Welle, Gold statt Karten, Upgrades nur im Shop. RUNDEN: feste Rundenzahl, Boss am Ende, kein Level-Up. BOSS-RUSH und weitere Varianten laufen als CHALLENGE im Runden-Modus. ZU ZWEIT: ein Geraet hostet, das andere verbindet sich per WLAN - eine gemeinsame Welt."
+		"de": "ENDLOS: Wellen kommen ohne Ende, jedes Level bringt drei Karten zur Auswahl (Schaden, Tempo, Herzen, Schild). RUNDEN: feste Rundenzahl, nach jeder Runde der Shop, Boss am Ende, kein Level-Up. MÜNZEN verdienst du in beiden Modi mit Kills - im Runden-Modus für den Shop, im Endlos-Modus für die Automaten in den Mars-Orten. BOSS-RUSH und weitere Varianten laufen als CHALLENGE im Runden-Modus. ZU ZWEIT: Handys sind Controller, der Bildschirm rechnet - jeder kauft auf seinem Gerät.",
 	},
 	{
 		"key": "DIE WAEHRUNGEN",

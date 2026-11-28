@@ -15,7 +15,6 @@ extends Node2D
 #   Boss     -> 2 s Telegraph, dann NUR der Boss (adds=0), danach 6-8 s Ruhe
 # Dazu: Schonfrist am Anfang, Hetzer-Limit, harte Gleichzeitig-Grenze und
 # ein Rettungsanker (Level-Up + Heilung) bei niedriger HP.
-const MonsterAiType = preload("res://scripts/monster_ai.gd")
 
 var active: bool = false
 var spawn_interval: float = 30.0
@@ -39,6 +38,7 @@ var _slow_marked: Array = []
 var _anker_t: float = 0.0
 var _mini_naechste: float = 0.0
 var _boss_naechste: float = 0.0
+var _letzte_grenze: int = -1
 var _boss_art: String = ""          # "" | "mini" | "biom"
 var _boss_telegraph: float = 0.0
 var _boss_knoten: Node = null
@@ -50,6 +50,8 @@ var _fallback_gemeldet: bool = false
 var _erster_schub: bool = false
 var _dichte_t: float = 0.0          # v1.59 (B3): Takt fuer den Mindestbesatz
 var _typen_gesehen: Dictionary = {}   # v1.59 (C3): Typverteilung je Lauf
+var _karten_hp: float = 0.0           # v1.69 (D3b): Ø-HP des Karten-Pools
+var _karten_norm_gemeldet: bool = false
 var _typ_log_t: float = 0.0
 var boss_alle_diag: float = -1.0   # v1.60: Diagnose-Takt
 
@@ -173,7 +175,15 @@ func _process(delta: float) -> void:
 			_boss_adds_log = true
 			print("[BAL][BOSS] modus=endlos art=%s phase=1 ersetzt_peak=true adds=0 (kein Wellen-Spawn waehrend des Kampfes)" % _boss_art)
 		return
-	if _count_aktiv() >= Balance.max_aktiv(stufe):
+	# v1.63 (F2): der Deckel waechst mit der Laufzeit (+1 je 3 min, max +4)
+	var zeit_s: float = 0.0
+	if game_manager != null:
+		zeit_s = float(game_manager.get("_perf_lauf_s"))
+	var grenze: int = Balance.max_aktiv_zeit(stufe, zeit_s)
+	if grenze != _letzte_grenze:
+		_letzte_grenze = grenze
+		print("[BAL][MAXAKTIV] t=%.0f wert=%d basis=%d" % [zeit_s, grenze, Balance.max_aktiv(stufe)])
+	if _count_aktiv() >= grenze:
 		return
 	var f: float = Balance.fenster(stufe)
 	burst_t += delta
@@ -184,7 +194,9 @@ func _process(delta: float) -> void:
 		# (Beleg: treffer60=13.3, kills=1). Jetzt hoechstens min_aktiv im Feld.
 		if burst_t >= f * 0.9:
 			burst_t = 0.0
-			var ziel_an: int = mini(Balance.min_aktiv(stufe), Balance.max_aktiv(stufe))
+			var ziel_an: int = mini(Balance.min_aktiv(stufe), Balance.max_aktiv_zeit(stufe, zeit_s))
+			# v1.69 (D3b): auf Karten mit dicken Monstern weniger gleichzeitig
+			ziel_an = maxi(1, int(round(float(ziel_an) * karten_rate_faktor())))
 			var fehlt: int = ziel_an - _count_aktiv()
 			if fehlt > 0:
 				# v1.59b: Anlauf-Gegner kommen von WEIT (600-760 px) und laufen
@@ -198,12 +210,12 @@ func _process(delta: float) -> void:
 	# Peak: kontinuierliches Budget statt "mindestens 1 Gegner je Fenster"
 	var ziel: float = Balance.ziel_druck("endlos", stufe, t)
 	var hpm: float = Balance.hp_mult(wave_no, stufe)
-	var rate: float = Balance.rate_fuer_druck(ziel, hpm)
+	var rate: float = Balance.rate_fuer_druck(ziel, hpm) * karten_rate_faktor()
 	_budget = minf(_budget + rate * delta, 12.0)
 	if _budget >= 1.0:
 		var n: int = int(floor(_budget))
 		_budget -= float(n)
-		n = mini(n, maxi(0, Balance.max_aktiv(stufe) - _count_aktiv()))
+		n = mini(n, maxi(0, Balance.max_aktiv_zeit(stufe, zeit_s) - _count_aktiv()))
 		if n > 0:
 			druck = Balance.druck(float(n), hpm, maxf(0.1, float(n) / maxf(0.001, rate)))
 			_spawn_schub(n, "")
@@ -256,10 +268,14 @@ func _spawn_boss_now() -> void:
 	if knoten != null:
 		# v1.56 (K4): Boss-HP aus der Spielerleistung, nicht aus type_stats
 		var riese: bool = (_boss_art == "biom")
-		# v1.60: Bosse skalieren mit der Endlos-Haerte mit, sonst waeren sie in
-		# der haerteren Fassung relativ gesehen leichter als die Wellengegner.
-		var h_faktor: float = Balance.haerte("endlos")
-		var hp_ziel: int = int(round(float(Balance.boss_hp(stufe, riese) if riese else Balance.mini_hp(stufe)) * h_faktor))
+		# v1.69 (D1): HP aus der in DIESEM Run GEMESSENEN Spieler-DPS. Vorher
+		# hing die HP an BOSS_REF_DPS=45 (Endgame) - ein Anfaenger mit Pistole
+		# brauchte dadurch 200-500 s fuer einen Boss. Jetzt ist die Killzeit
+		# die Ziel-Killzeit der Stufe, fuer jeden Spieler.
+		var dps_gem: float = 0.0
+		if gm != null and gm.has_method("spieler_dps_gemessen"):
+			dps_gem = float(gm.call("spieler_dps_gemessen"))
+		var hp_ziel: int = Balance.boss_hp_dps(dps_gem, stufe, true) if riese else Balance.mini_hp_dps(dps_gem, stufe)
 		knoten.set("max_health", hp_ziel)
 		knoten.set("current_health", hp_ziel)
 		knoten.set("start_hp", hp_ziel)
@@ -268,11 +284,19 @@ func _spawn_boss_now() -> void:
 			knoten.set("damage_amount", 1)
 		knoten.set_meta("bal_boss", true)
 		knoten.set_meta("bal_phase", 1)
+		# v1.82 (B2): Staerken je Biom auch im SAEGEZAHN-Pfad (Endlos). Vorher
+		# galten sie nur fuer bosses._spawn_boss - im echten Endlos-Run also nie.
+		if riese and gm.has_method("apply_boss_biome_stats"):
+			gm.call("apply_boss_biome_stats", knoten)
 		gm.set("current_boss", knoten)
 		gm.set("_boss_active", true)
 		gm.set("_boss_last_type", str(knoten.get("type")))
 		print("[BAL][BOSS] modus=endlos art=%s spawn=true hp=%d pos=(%.0f,%.0f) adds=0" % [
 			_boss_art, int(knoten.get("start_hp")), pos.x, pos.y])
+		# v1.69 (D1): HP-Beleg mit gemessener DPS und Soll-Ist-Killzeit
+		print("[BOSS][HP] art=%s stufe=%s hp=%d dps_gemessen=%.2f killzeit_soll=%.0f killzeit_ist=%.1f" % [
+			_boss_art, stufe, hp_ziel, dps_gem, Balance.boss_kill_ziel(stufe),
+			Balance.killzeit(float(hp_ziel), dps_gem)])
 	else:
 		print("[BAL][FEHLER] Boss konnte nicht erzeugt werden (art=%s typ=%d)" % [_boss_art, btype])
 
@@ -331,7 +355,7 @@ func _dichte_tick(delta: float, langsam: bool) -> void:
 	# v1.59 (Spec B3): Mindestbesatz. Ist das Feld leerer als `min_aktiv`,
 	# wird sofort ein Gegner nachgelegt (hoechstens einer je 1,2 s), damit der
 	# Spieler nie ueber die Karte laufen muss, um Gegner zu finden.
-	var minimum: int = Balance.min_aktiv(stufe)
+	var minimum: int = maxi(1, int(round(float(Balance.min_aktiv(stufe)) * karten_rate_faktor())))
 	if minimum <= 0:
 		return
 	var aktiv: int = _count_aktiv()
@@ -357,6 +381,40 @@ func _dichte_tick(delta: float, langsam: bool) -> void:
 		vorher, minimum, nachher - vorher, str(langsam), t])
 
 
+func karten_hp_schnitt() -> float:
+	# v1.69 (D3b): Durchschnitts-HP der Monster, die auf DIESER Karte spawnen.
+	if _karten_hp > 0.0:
+		return _karten_hp
+	var pool: Array = _pool()
+	var summe: float = 0.0
+	for t in pool:
+		summe += Balance.basis_hp(int(t))
+	_karten_hp = summe / maxf(1.0, float(pool.size()))
+	print("[BAL][KARTE] karte=%s pool=%d pool_hp=%.2f referenz_hp=%.2f" % [
+		str(game_manager.get("active_map")) if game_manager != null else "?",
+		pool.size(), _karten_hp, Balance.MITTLERE_HP])
+	return _karten_hp
+
+
+func karten_hp_faktor() -> float:
+	# v1.69 (D3b): Auf dicken Karten bekommen die Monster MEHR HP und der
+	# Nachschub wird im gleichen Verhaeltnis kleiner - die HP/s bleiben gleich,
+	# aber das Feld ist nicht leer. Wurzel statt voller Verhaeltniszahl, damit
+	# beide Seiten etwas tragen (Volt: 1,9x HP, 0,52x Rate).
+	if not Balance.KARTEN_NORM:
+		return 1.0
+	# Verhaeltnis Referenz/Karte: Volt 3,6/13,4 = 0,27 -> Faktor 0,52
+	var verh: float = Balance.MITTLERE_HP / maxf(0.1, karten_hp_schnitt())
+	return clampf(sqrt(verh), 0.4, 1.6)
+
+
+func karten_rate_faktor() -> float:
+	# Gegenstueck zum HP-Faktor: dicke Karten liefern weniger Gegner.
+	if not Balance.KARTEN_NORM:
+		return 1.0
+	return clampf(1.0 / karten_hp_faktor(), 0.4, 1.7)
+
+
 func _spawn_schub(n: int, nur_rolle: String, dmin: float = -1.0, dmax: float = -1.0) -> void:
 	var gm = game_manager
 	var gewichte: Dictionary = Balance.mix_gewichte(stufe)
@@ -367,7 +425,7 @@ func _spawn_schub(n: int, nur_rolle: String, dmin: float = -1.0, dmax: float = -
 	var center: Vector2 = gm.get_player_position()
 	var benutzt: Array = []          # v1.59 (C2): Typen im laufenden Schub
 	for i in range(n):
-		if aktiv + gespawnt >= Balance.max_aktiv(stufe) or get_tree().get_nodes_in_group("monsters").size() >= max_monsters:
+		if aktiv + gespawnt >= Balance.max_aktiv_zeit(stufe, float(game_manager.get("_perf_lauf_s")) if game_manager != null else 0.0) or get_tree().get_nodes_in_group("monsters").size() >= max_monsters:
 			break
 		var rolle: String = nur_rolle
 		if rolle == "":
@@ -398,7 +456,14 @@ func _spawn_schub(n: int, nur_rolle: String, dmin: float = -1.0, dmax: float = -
 		var d_a: float = spawn_distance if dmin < 0.0 else dmin
 		var d_b: float = spawn_distance * 1.45 if dmax < 0.0 else dmax
 		var dist: float = randf_range(d_a, d_b)
-		gm.spawn_monster_at(_pos_aussen(center, dist), typ)
+		var m_neu = gm.spawn_monster_at(_pos_aussen(center, dist), typ)
+		# v1.69 (D3b): Karten-Normierung auf den GEGNER, nicht nur auf die Rate
+		var kf: float = karten_hp_faktor()
+		if kf != 1.0 and m_neu != null:
+			m_neu.call("apply_wave_mult", kf, 1.0)
+			if not _karten_norm_gemeldet:
+				_karten_norm_gemeldet = true
+				print("[BAL][KARTE] norm_faktor=%.2f rate_faktor=%.2f angewendet=true" % [kf, karten_rate_faktor()])
 		if rolle == "hetzer":
 			hetzer_aktiv += 1
 		gespawnt += 1

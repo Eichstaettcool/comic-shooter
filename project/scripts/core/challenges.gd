@@ -113,6 +113,37 @@ func set_progress(id: String, n: int) -> void:
 	host.set("challenges", st)
 
 
+func anim_seen(id: String) -> bool:
+	# v1.70 (A3): Wurde die Belohnungs-Animation fuer diese Aufgabe schon
+	# gezeigt? Der Marker liegt im Zustands-Dictionary und wird mit dem Profil
+	# gespeichert - damit spielt sie auch nach einem Neustart nicht erneut.
+	var st: Dictionary = _store()
+	var e = st.get(id, {})
+	if typeof(e) != TYPE_DICTIONARY:
+		return false
+	return bool(e.get("anim", false))
+
+
+func mark_anim(id: String) -> void:
+	var st: Dictionary = _store()
+	var e: Dictionary = st.get(id, { "state": OFFEN, "progress": 0 })
+	e["anim"] = true
+	st[id] = e
+	host.set("challenges", st)
+	if host.has_method("_save_profile"):
+		host.call("_save_profile")
+	print("[CHAL][ANIM] id=%s markiert=true dauerhaft=true" % id)
+
+
+func reset_anim(id: String) -> void:
+	var st: Dictionary = _store()
+	var e: Dictionary = st.get(id, {})
+	if typeof(e) == TYPE_DICTIONARY and e.has("anim"):
+		e.erase("anim")
+		st[id] = e
+		host.set("challenges", st)
+
+
 func counts() -> Dictionary:
 	var out: Dictionary = { OFFEN: 0, LAEUFT: 0, ERLEDIGT: 0, BELOHNT: 0 }
 	for d in RunDefs.DEFS:

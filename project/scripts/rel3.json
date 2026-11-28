@@ -1,0 +1,46 @@
+[
+  {
+    "url": "https://api.github.com/repos/DeerRockStudios/godot-applovin-max-v2/releases/368178732",
+    "assets_url": "https://api.github.com/repos/DeerRockStudios/godot-applovin-max-v2/releases/368178732/assets",
+    "upload_url": "https://uploads.github.com/repos/DeerRockStudios/godot-applovin-max-v2/releases/368178732/assets{?name,label}",
+    "html_url": "https://github.com/DeerRockStudios/godot-applovin-max-v2/releases/tag/v1.2.0-v2fix.1",
+    "id": 368178732,
+    "author": {
+      "login": "JuanGz02",
+      "id": 273133296,
+      "node_id": "U_kgDOEEeu8A",
+      "avatar_url": "https://avatars.githubusercontent.com/u/273133296?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/JuanGz02",
+      "html_url": "https://github.com/JuanGz02",
+      "followers_url": "https://api.github.com/users/JuanGz02/followers",
+      "following_url": "https://api.github.com/users/JuanGz02/following{/other_user}",
+      "gists_url": "https://api.github.com/users/JuanGz02/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/JuanGz02/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/JuanGz02/subscriptions",
+      "organizations_url": "https://api.github.com/users/JuanGz02/orgs",
+      "repos_url": "https://api.github.com/users/JuanGz02/repos",
+      "events_url": "https://api.github.com/users/JuanGz02/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/JuanGz02/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "node_id": "RE_kwDOTpPHZM4V8fYs",
+    "tag_name": "v1.2.0-v2fix.1",
+    "target_commitish": "main",
+    "name": "v1.2.0-v2fix.1 — V2 Compatibility Fix for Godot 4.6+",
+    "draft": false,
+    "immutable": false,
+    "prerelease": false,
+    "created_at": "2026-07-31T12:56:59Z",
+    "updated_at": "2026-08-10T20:27:19Z",
+    "published_at": "2026-08-10T20:27:19Z",
+    "assets": [
+
+    ],
+    "tarball_url": "https://api.github.com/repos/DeerRockStudios/godot-applovin-max-v2/tarball/v1.2.0-v2fix.1",
+    "zipball_url": "https://api.github.com/repos/DeerRockStudios/godot-applovin-max-v2/zipball/v1.2.0-v2fix.1",
+    "body": "## What this is\n\nA compatibility fork of AppLovin's official [AppLovin-MAX-Godot](https://github.com/AppLovin/AppLovin-MAX-Godot) plugin (v1.2.0). Same AAR, same GDScript API — but rewrapped with a modern **Godot 4.2+ V2 Android plugin** so ads actually load in current Godot versions.\n\n## The problem\n\nThe official plugin ships as a Godot V1 Android plugin (`.gdap` file). Godot 4.2+ deprecated that format, and Godot 4.6 **silently rejects it** — the AAR never enters your APK, every ad call is a no-op, and you get misleading `Invalid plugin config file` errors.\n\n## The fix\n\nOne added file: `export_plugin.gd` (~40 lines). It registers the AAR through the modern `EditorExportPlugin` V2 API. Zero Kotlin, zero AAR rebuilds.\n\n## Installation\n\n1. Download and extract the `addons/applovin_max/` folder into your project\n2. Enable the plugin in **Project → Project Settings → Plugins**\n3. In `AndroidManifest.xml`, change `launchMode` to `singleTask`\n\nFull instructions in the [README](https://github.com/DeerRockStudios/godot-applovin-max-v2#readme).\n\n## Verified on\n\n- Godot 4.6.2 + Android arm64\n- AppLovin MAX SDK 13.x"
+  }
+]

@@ -111,3 +111,14 @@ debug.keystore
 
 # Messbelege (nur lokal)
 logs_*.txt
+
+# Aufraeumen 25.11.: archivierte Altbestaende (nicht loeschen)
+archiv/
+
+# ---------- Lokale Studio-/Werkzeugdateien (nicht ins Spiel-Repo) ----------
+Obsidian/
+pruefbericht/
+fw_*.bat
+fw_*.txt
+comic-shooter-wt/
+*_wt/

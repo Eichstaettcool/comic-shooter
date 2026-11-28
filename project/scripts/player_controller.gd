@@ -29,6 +29,12 @@ var _protect_logged: bool = false   # B3: Log nur einmal pro Schutzphase
 # --- LAN/Co-op-Modi ---
 var local_controlled: bool = false   # Runde 88: dieser Knoten wird lokal gesteuert (Client)
 var remote_controlled: bool = false        # Client: Position kommt vom Host
+var mp_gesteuert: bool = false             # v1.83: Bewegung rechnet MpNet (neuer Kern)
+var _mp_schuss_t: float = 0.0              # v1.83: Schuss-Takt fuer den neuen Kern
+# v1.70 (E3): Beim LAN-Client ist der EIGENE Held zwar host-simuliert
+# (remote_controlled), laeuft aber zusaetzlich mit lokaler Vorhersage -
+# sonst haengt die Bewegung 1-2 Pakete nach und fuehlt sich zaeh an.
+var lan_local: bool = false
 var remote_target_pos: Vector2 = Vector2.ZERO
 var remote_driven: bool = false            # Host: Held wird vom Client gesteuert
 var remote_input_dir: Vector2 = Vector2.ZERO
@@ -81,7 +87,6 @@ func apply_profile(color_idx: int, hat_idx: int, rig: int = 0) -> void:
 		sprite.texture = TextureManager.get_player_texture(1, 0)   # P2 bleibt rot
 		_apply_weapon_anchor(0)
 
-
 func _apply_weapon_anchor(rig: int) -> void:
 	# v1.42 (P11.1/P11.2): Handanker des Skins merken und die echte Waffe
 	# darueber zeichnen. (56,32) entspricht dem bisherigen Offset (24,0).
@@ -92,7 +97,6 @@ func _apply_weapon_anchor(rig: int) -> void:
 	print("[SKIN][HAND] rig=%d hand=(%d,%d) waffe=%s ueber_deko=true z=+1 deko=%s" % [
 		rig, int(hand_px.x), int(hand_px.y), get_weapon_key(),
 		"aus" if TextureManager.rig_has_deco_weapon(rig) else "an"])
-
 
 func _hand_offset() -> Vector2:
 	# Anker in Textur-Pixeln -> Offset vom Koerperzentrum (32,32)
@@ -178,30 +182,22 @@ var weapon_rarity: Dictionary = {}      # "weapon_shotgun" -> "epic"
 
 func roll_weapon_rarity() -> String: return _wpn_p().roll_weapon_rarity()
 
-
 func rarity_mult(key: String, field: String) -> float: return _wpn_p().rarity_mult(key, field)
-
 
 func weapon_key_of(t: int) -> String: return _wpn_p().weapon_key_of(t)
 
-
 func _wd(t: int = -1) -> Dictionary: return _wpn_p()._wd(t)
-
 
 func effective_stats(t: int) -> Dictionary: return _wpn_p().effective_stats(t)
 
-
 func dps_of(t: int) -> float: return _wpn_p().dps_of(t)
-
 
 func dps_table() -> Array: return _wpn_p().dps_table()
 
 # v1.42 (P2): Stufenbelege und Anzeige-Texte
 func check_rarity_table() -> bool: return _wpn_p().check_rarity_table()
 
-
 func dps_at(t: int, stufe: String) -> float: return _wpn_p().dps_at(t, stufe)
-
 
 func rarity_label(key: String) -> String: return _wpn_p().rarity_label(key)
 
@@ -258,7 +254,6 @@ func use_potion() -> bool:
 		gm.call("refresh_utility_hud")
 	return true
 
-
 func _start_regen() -> void:
 	# P3.2: nur bis zum Maximum auffuellen, ueberschuessige Ticks verfallen
 	regen_left = mini(TRANK_HP, max_health - health)
@@ -272,7 +267,6 @@ func _start_regen() -> void:
 		float(regen_left) * TRANK_INTERVALL])
 	SoundManager.play("pickup")
 	_show_regen_heart(true)
-
 
 func _tick_regen(delta: float) -> void:
 	if regen_left <= 0:
@@ -297,7 +291,6 @@ func _tick_regen(delta: float) -> void:
 			regen_queue -= 1
 			_start_regen()
 
-
 func _show_regen_heart(an: bool) -> void:
 	# P3.3: pulsierendes Herz ueber dem Spieler waehrend der Regeneration
 	if not an:
@@ -316,20 +309,37 @@ func _show_regen_heart(an: bool) -> void:
 	if s.texture == null:
 		s.texture = TextureManager.get_texture("heart_gold")
 	s.position = Vector2(0, -56)
-	s.scale = Vector2(0.55, 0.55)
+	s.scale = Vector2(REGEN_HERZ_BASIS, REGEN_HERZ_BASIS)
 	s.z_index = 60
 	add_child(s)
 	regen_heart = s
 	print("[TRANK][REGEN] herz_tex=%s" % str(s.texture != null))
 	_pulse_regen_heart()
 
+# v1.74 (C3): Das Regen-Herz startet bei 0,55. Der alte Puls tweened auf
+# ABSOLUTE 1,35 und dann 0,95 - also 2,45x bzw. 1,73x der Startgroesse, und jeder
+# LP-Tick startete einen weiteren Tween auf demselben Knoten. Ergebnis: das Herz
+# blieb zu gross / sprang. Jetzt relativ zur Basisgroesse, alter Puls wird
+# gestoppt, Endwert ist wieder exakt die Basis.
+const REGEN_HERZ_BASIS := 0.55
+var _regen_tw: Tween = null
 
 func _pulse_regen_heart() -> void:
 	if regen_heart == null or not is_instance_valid(regen_heart):
 		return
-	var tw := regen_heart.create_tween()
-	tw.tween_property(regen_heart, "scale", Vector2(1.35, 1.35), 0.22).set_trans(Tween.TRANS_SINE)
-	tw.tween_property(regen_heart, "scale", Vector2(0.95, 0.95), 0.28).set_trans(Tween.TRANS_SINE)
+	if _regen_tw != null and _regen_tw.is_valid():
+		_regen_tw.kill()
+	regen_heart.scale = Vector2(REGEN_HERZ_BASIS, REGEN_HERZ_BASIS)
+	var gross: float = REGEN_HERZ_BASIS * 1.28
+	_regen_tw = regen_heart.create_tween()
+	_regen_tw.tween_property(regen_heart, "scale", Vector2(gross, gross), 0.14).set_trans(Tween.TRANS_SINE)
+	_regen_tw.tween_property(regen_heart, "scale", Vector2(REGEN_HERZ_BASIS, REGEN_HERZ_BASIS), 0.22).set_trans(Tween.TRANS_SINE)
+	print("[EFFEKT][HEIL] puls=1 hp=%d/%d basis=%.2f spitze=%.2f ende=%.2f" % [
+		health, max_health, REGEN_HERZ_BASIS, gross, REGEN_HERZ_BASIS])
+
+const FX = preload("res://scripts/systems/fx_burst.gd")
+const BOMBE_RADIUS := 270.0
+const BOMBE_SCHADEN := 6
 
 func use_bomb() -> bool:
 	# v1.46 (B2): OHNE VORRAT - Bomben sind im Run gesperrt.
@@ -339,26 +349,36 @@ func use_bomb() -> bool:
 	if int(utilities.get("bomb", 0)) <= 0:
 		return false
 	utilities["bomb"] = int(utilities["bomb"]) - 1
+	# v1.74 (D): Bombe hat jetzt einen sichtbaren Ablauf, der zum Schaden passt.
+	# Vorher: EIN Glow-Sprite, kein Treffer-Feedback, kein Shake, kein Log - der
+	# Spieler sah nicht, dass etwas passiert.
+	var t0: int = Time.get_ticks_msec()
 	SoundManager.play("shotgun")
-	# Schockwelle + Flaechenschaden
-	var wave := Sprite2D.new()
-	wave.texture = TextureManager.get_texture("glow_common")
-	wave.modulate = Color(3.0, 1.6, 0.6)
-	wave.z_index = 8
-	wave.scale = Vector2(0.4, 0.4)
-	add_child(wave)
-	var tw := create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(wave, "scale", Vector2(5.2, 5.2), 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(wave, "modulate:a", 0.0, 0.4)
-	tw.chain().tween_callback(wave.queue_free)
+	# Effekt-Knoten haengen an der KARTE, nicht am Spieler: als Kind folgte der
+	# Ring dem Helden und die Explosion "wanderte" (Befund der Ist-Analyse).
+	var welt: Node = gm.get("map_generator") if gm != null else self
+	if welt == null or not is_instance_valid(welt):
+		welt = self
+	FX.bildblitz(gm, Color(1.0, 0.95, 0.80), 0.55, 0.10)
+	FX.ring(welt, global_position, Color(1.0, 0.72, 0.30, 0.95), BOMBE_RADIUS, 0.30, 14.0, 9)
+	FX.ring(welt, global_position, Color(1.0, 0.95, 0.80, 0.85), BOMBE_RADIUS * 0.55, 0.20, 8.0, 10)
+	FX.partikel(welt, global_position, Color(1.0, 0.62, 0.22), 26, BOMBE_RADIUS * 0.45, 0.45, 7.0)
+	if gm != null:
+		FX.shake(gm, 9.0, 0.20)
+	var getroffen: int = 0
+	var schaden_summe: int = 0
 	for m in get_tree().get_nodes_in_group("monsters"):
 		if not is_instance_valid(m) or m.is_queued_for_deletion():
 			continue
-		if m.global_position.distance_to(global_position) <= 270.0:
-			m.call("take_damage", 6)
+		if m.global_position.distance_to(global_position) <= BOMBE_RADIUS:
+			m.call("take_damage", BOMBE_SCHADEN)
+			getroffen += 1
+			schaden_summe += BOMBE_SCHADEN
+	var dauer: int = Time.get_ticks_msec() - t0
 	if gm != null and gm.has_method("refresh_utility_hud"):
 		gm.call("refresh_utility_hud")
+	print("[EFFEKT][BOMBE] radius=%.0f getroffen=%d schaden=%d dauer_ms=%d aufgeraeumt=true" % [
+		BOMBE_RADIUS, getroffen, schaden_summe, dauer])
 	return true
 
 func _pressed_once(key: int) -> bool:
@@ -458,7 +478,29 @@ func _physics_process(delta: float) -> void:
 		sprite.modulate = Color.WHITE
 	# LAN-Client: Position/Blickrichtung kommen vom Host (kein eigenes Input-Physik-Modell)
 	if remote_controlled:
-		global_position = global_position.lerp(remote_target_pos, clampf(delta * 16.0, 0.0, 1.0))
+		if lan_local:
+			# v1.70 (E3): lokale Vorhersage OHNE Kollision und ohne Schaden -
+			# der Host bleibt fuer Treffer und Tod zustaendig. Die Host-Position
+			# korrigiert nur (Snap bei >160 px, sonst sanft nachziehen).
+			var din: Vector2 = _lese_tasten()
+			var ziel_v: Vector2 = din.normalized() * SPEED * speed_mult if din != Vector2.ZERO else Vector2.ZERO
+			global_position += ziel_v * delta
+			velocity = ziel_v
+			var abw: float = global_position.distance_to(remote_target_pos)
+			if abw > 160.0:
+				global_position = remote_target_pos
+				_pred_snaps += 1
+				if _pred_snaps % 20 == 1:
+					print("[COOP][PRED] snap=true abweichung=%.0f snaps=%d" % [abw, _pred_snaps])
+			elif abw > 4.0:
+				global_position = global_position.lerp(remote_target_pos, clampf(delta * 4.0, 0.0, 1.0))
+			_update_body_anim(delta, din != Vector2.ZERO)
+			# Muendungsfeuer sofort lokal - das echte Geschoss kommt vom Host
+			if shoot_held and not _pred_shot_held:
+				play_shot_visual()
+			_pred_shot_held = shoot_held
+			return
+		global_position = global_position.lerp(remote_target_pos, clampf(delta * 20.0, 0.0, 1.0))
 		_update_body_anim(delta, global_position.distance_to(remote_target_pos) > 1.5)
 		return
 
@@ -538,6 +580,24 @@ func _physics_process(delta: float) -> void:
 	if slow_time > 0.0:
 		slow_time -= delta
 		slow *= 0.6
+	# v1.83: neuer Kern. Die Bewegung rechnet MpSim (server- und clientseitig
+	# identisch); die Figur meldet nur ihre Eingabe und folgt der Position.
+	if NetManager.mp_modus:
+		var mv: Vector2 = input_dir.normalized() if input_dir != Vector2.ZERO else Vector2.ZERO
+		if NetManager.mp_ref != null:
+			var ziel_mp: Vector2 = _solve_aim(input_dir)
+			NetManager.mp_ref.call("eingabe_setzen", mv, ziel_mp, (1 if shoot_held else 0))
+			# Handy: Schuss als Ereignis an den Bildschirm. Kein lokales Projektil -
+			# sonst gaebe es Treffer, die nur auf dem Handy existieren.
+			if bool(NetManager.mp_ref.call("ist_client")) \
+					and int(player_id) == int(NetManager.mp_ref.get("mein_slot")):
+				_mp_schuss_t -= delta
+				if shoot_held and _mp_schuss_t <= 0.0:
+					facing_direction = ziel_mp
+					NetManager.mp_ref.call("ereignis_senden", 10, {"ax": ziel_mp.x, "ay": ziel_mp.y})
+					_mp_schuss_t = 0.12
+		_update_body_anim(delta, mv != Vector2.ZERO)
+		return
 	var target_vel := Vector2.ZERO
 	if input_dir != Vector2.ZERO:
 		moving = true
@@ -599,7 +659,6 @@ func _start_reload() -> void:
 	reload_timer = rl
 	can_shoot = false
 
-
 func get_reload_progress() -> float:
 	# Runde 49: 0 = kein Nachladen, 1 = fertig
 	if not reloading:
@@ -610,7 +669,6 @@ func get_reload_progress() -> float:
 		return 0.0
 	return clampf(1.0 - reload_timer / rl, 0.0, 1.0)
 
-
 func get_ammo_text() -> String:
 	# Runde 49: Munitionstext fuer das HUD
 	var weapon: Dictionary = _wd()
@@ -620,7 +678,6 @@ func get_ammo_text() -> String:
 	if reloading:
 		return "NACHLADEN %.1fs" % maxf(0.0, reload_timer)
 	return "%d / %d" % [maxi(0, ammo), mag]
-
 
 func _shoot() -> void:
 	if projectile_scene == null:
@@ -743,26 +800,43 @@ func _input(event: InputEvent) -> void:
 		else:
 			_touch_count = maxi(0, _touch_count - 1)
 
-
 func _unhandled_input(event: InputEvent) -> void:
 	# Runde 90: Mausfeuer nur am Desktop. Auf Android wuerde die
 	# Touch-Emulation dauerhaft "Maustaste gedrueckt" melden.
 	if OS.has_feature("mobile"):
 		return
-	if remote_controlled or remote_driven:
+	if remote_driven:
+		return
+	if remote_controlled and not lan_local:
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		set_shoot_held(event.pressed)
 
+var _pred_snaps: int = 0
+var _pred_shot_held: bool = false
+
+func _lese_tasten() -> Vector2:
+	# v1.70 (E3): nur fuer die lokale Vorhersage - beide Tastensaetze, damit
+	# dem Client die Steuerung vertraut bleibt.
+	var v := Vector2.ZERO
+	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+		v.y -= 1.0
+	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+		v.y += 1.0
+	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+		v.x -= 1.0
+	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+		v.x += 1.0
+	return v.normalized() if v != Vector2.ZERO else Vector2.ZERO
 
 func set_shoot_held(value: bool) -> void:
 	shoot_held = value
 
 var god_mode: bool = false
 
-func take_damage(amount: int) -> void:
+func take_damage(amount: int) -> bool:
 	if god_mode:
-		return
+		return false
 	# B3: Im Co-op laeuft die Welt weiter, waehrend jemand Karten waehlt.
 	# Der Waehlende ist in dieser Zeit unverwundbar - sonst stirbt er blind
 	# hinter dem Kartenfenster.
@@ -770,21 +844,21 @@ func take_damage(amount: int) -> void:
 		if not _protect_logged:
 			_protect_logged = true
 			print("[B3][SCHUTZ] Slot %d ignoriert Schaden (Karten offen)" % player_id)
-		return
+		return false
 	_protect_logged = false
 	# Runde 50: Wer schon liegt, nimmt keinen weiteren Schaden
 	if downed:
-		return
+		return false
 	# v1.56: 0,6 s Unverwundbarkeit nach einem echten Treffer
 	if iframe_until_ms > 0 and Time.get_ticks_msec() < iframe_until_ms:
-		return
+		return false
 	regen_timer = 0.0
 	if shield > 0:
 		shield -= 1
 		shield_time = SHIELD_DURATION
 		SoundManager.play("hit")
 		emit_signal("health_changed", health)
-		return
+		return true
 	SoundManager.play("hurt")
 	# v1.56: JEDER echte LP-Verlust zaehlt als Treffer - auch Kontaktschaden,
 	# der direkt am Spieler landet (nicht ueber game_manager._on_monster_damage_player).
@@ -794,7 +868,17 @@ func take_damage(amount: int) -> void:
 	if gm != null and gm.has_method("chal_damage_taken"):
 		gm.call("chal_damage_taken", amount)
 	health -= amount
-	iframe_until_ms = Time.get_ticks_msec() + IFRAME_MS
+	# v1.69 (D3): Schutzzeit je Stufe (Balance.SCHUTZ_MS). 600 ms fuer alle
+	# Stufen machte eine Gegnertraube unvermittelbar (6 Treffer in 21 s auf
+	# LEICHT). Der Rueckstoss schiebt die Angreifer weg, damit der naechste
+	# Treffer nicht sofort folgt.
+	var schutz: int = IFRAME_MS
+	if gm != null and gm.has_method("schutz_ms"):
+		schutz = int(gm.call("schutz_ms"))
+	iframe_until_ms = Time.get_ticks_msec() + schutz
+	# v1.88 (B188-12): Kein Radius-Abstoss mehr (stiess ALLE Gegner im Umfeld,
+	# auch ohne Treffer). Nur der Angreifer selbst wird zurueckgestossen -
+	# siehe monster_ai.gd Kontaktblock (gated auf take_damage()==true).
 	emit_signal("health_changed", health)
 	if health <= 0:
 		health = 0
@@ -804,16 +888,17 @@ func take_damage(amount: int) -> void:
 		emit_signal("player_died")
 		if downed:
 			print("[LAN][DEATH] health<=0 -> DOWNED (Knoten bleibt fuer Revive)")
-			return
+			return true
 		# Runde 99: Im LAN darf der Knoten NIE geloescht werden - der Host
 		# braucht ihn fuer Downed/Revive. Vorher verschwand Slot 1 und war
 		# gleichzeitig als "liegt" im Log.
 		var in_lan: bool = gm != null and bool(gm.get("lan_mode"))
 		if in_lan:
 			print("[LAN][DEATH] health<=0 -> Knoten bleibt (LAN)")
-			return
+			return true
 		print("[LAN][DEATH] health<=0 -> nicht LAN, Knoten wird entfernt")
 		queue_free()
+	return true
 
 func add_speed_mult(amount: float) -> void:
 	# Runde 35b: Rare-Item "TEMPO +20%"
@@ -855,87 +940,24 @@ func get_shield() -> int:
 	return shield
 
 func add_weapon(weapon_name: String) -> bool:
-	# Runde 15: Waffe wird nur INS INVENTAR gelegt - kein Zwangswechsel mehr.
-	# Nur wenn man noch die Startpistole hat, wird direkt gewechselt (klares Upgrade).
-	if owned_weapons.has(weapon_name):
-		return false
-	owned_weapons.append(weapon_name)
-	# Runde 136 (J1): Seltenheitsstufe beim AUFNEHMEN rollen
-	if not weapon_rarity.has(weapon_name):
-		weapon_rarity[weapon_name] = roll_weapon_rarity()
-	var tid: int = -1
-	match weapon_name:
-		"weapon_pistol":
-			tid = WeaponType.PISTOL
-		"weapon_shotgun":
-			tid = WeaponType.SHOTGUN
-		"weapon_machine":
-			tid = WeaponType.MACHINE
-		"weapon_laser":
-			tid = WeaponType.LASER
-		"weapon_revolver":
-			tid = WeaponType.REVOLVER
-	if tid >= 0:
-		var st: Dictionary = effective_stats(tid)
-		print("[WPN][DROP] waffe=%s seltenheit=%s schaden=%d tempo=%.2f mag=%d" % [
-			str(st["waffe"]), str(st["stufe"]), int(st["schaden"]), float(st["tempo"]), int(st["mag"])])
-		if gm != null and gm.has_method("on_weapon_pickup"):
-			gm.call("on_weapon_pickup", weapon_name, str(st["stufe"]), st)
-	if current_weapon == WeaponType.PISTOL and weapon_name != "weapon_pistol":
-		switch_weapon(weapon_name)
-	return true
+	# v1.88 (A3): Logik lebt in WeaponInventory (core/weapon_inventory.gd).
+	return _inv_p().add_weapon(weapon_name)
 
-func weapon_count() -> int:
-	return owned_weapons.size()
+func weapon_count() -> int: return _inv_p().weapon_count()
 
-func switch_to_index(i: int) -> void:
-	if i >= 0 and i < owned_weapons.size():
-		switch_weapon(str(owned_weapons[i]))
+func switch_to_index(i: int) -> void: _inv_p().switch_to_index(i)
 
-func switch_weapon(weapon_name: String) -> void:
-	var new_weapon: WeaponType = current_weapon
-	match weapon_name:
-		"weapon_pistol":
-			new_weapon = WeaponType.PISTOL
-		"weapon_shotgun":
-			new_weapon = WeaponType.SHOTGUN
-		"weapon_machine":
-			new_weapon = WeaponType.MACHINE
-		"weapon_laser":
-			new_weapon = WeaponType.LASER
-		"weapon_revolver":
-			new_weapon = WeaponType.REVOLVER
-		_:
-			return
-	if not owned_weapons.has(weapon_name):
-		owned_weapons.append(weapon_name)
-	current_weapon = new_weapon
-	# Runde 136 (J1): auch die Startpistole bekommt eine Stufe
-	if not weapon_rarity.has(weapon_name):
-		weapon_rarity[weapon_name] = roll_weapon_rarity()
-	# Runde 49: Beim Waffenwechsel ist das Magazin voll
-	var weapon: Dictionary = _wd()
-	ammo = int(weapon.get("mag", 0))
-	if ammo == 0:
-		ammo = -1
-	reloading = false
-	reload_timer = 0.0
-	_update_weapon_visual()
+func switch_weapon(weapon_name: String) -> void: _inv_p().switch_weapon(weapon_name)
 
-func _update_weapon_visual() -> void:
-	if weapon_sprite == null:
-		return
-	weapon_sprite.texture = TextureManager.get_texture(get_weapon_key())
+func _update_weapon_visual() -> void: _inv_p().update_visual()
 
-func get_owned_weapons() -> Array:
-	return owned_weapons
+func get_owned_weapons() -> Array: return _inv_p().get_owned_weapons()
 
 func get_weapon_key() -> String:
 	return "weapon_" + str(WEAPON_DATA[current_weapon]["name"])
 
 func set_input_direction(direction: Vector2) -> void:
 	input_direction = direction
-
 
 var _wpn: WeaponsModule = null
 
@@ -944,3 +966,12 @@ func _wpn_p() -> WeaponsModule:
 		_wpn = WeaponsModule.new()
 		_wpn.host = self
 	return _wpn
+
+var _inv: WeaponInventory = null
+
+func _inv_p() -> WeaponInventory:
+	if _inv == null:
+		_inv = WeaponInventory.new()
+		_inv.host = self
+	return _inv
+

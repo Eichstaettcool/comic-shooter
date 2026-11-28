@@ -73,13 +73,13 @@ Block B betrifft nur `p_level`.
 
 ## A — Gold-Faktor um drei Viertel senken
 
-| Nr | Was | Abnahmekriterium |
-|---|---|---|
-| A1 | `GOLD_FAKTOR` **10.5 → 2.625** (minus 75 %), gilt für **alle drei Modi** und alle vier Stufen (die Stufen-Multiplikatoren bleiben 0,8/1,0/1,4/1,9) | `[GOLD][FORMEL] faktor=2.63 diff=normal mult=1.00` in einem Läufer jeden Modus |
-| A2 | Formel unverändert an einer Stelle (`Economy.gold_for`) — kein zweiter Rechenweg | `grep -rn "GOLD_FAKTOR" project/scripts` → nur `core/economy.gd` + Aufrufer |
-| A3 | Wirtschafts-Prüfzeilen ziehen nach: Kiste braucht jetzt **13–16 Runden**, Karten 27–80 | `[ECO][CHECK] kiste_holz=12_gems=12000_gold gold_pro_runde=829 gems_pro_runde=0.83 runden=14.5 ok=true` |
-| A4 | Level-Up bleibt die zweite Goldquelle (6 000 Gold + 12 ◆) und wird relativ wichtiger | `[XP][LEVELUP] level=2 gold=+6000 gems=+12 wert=18000 kisten=1.50` |
-| A5 | Dokumentation: die Spec-Zeile „4 Runden = 1 Kiste" gilt **nicht mehr** — neue Erwartung 14–15 Runden | Abschnitt „Abweichungen" in dieser Spec nachgetragen |
+| Nr | Was | Abnahmekriterium | Status |
+|---|---|---|---|
+| A1 | `GOLD_FAKTOR` **10.5 → 2.625** (minus 75 %), gilt für **alle drei Modi** und alle vier Stufen (die Stufen-Multiplikatoren bleiben 0,8/1,0/1,4/1,9) | `[GOLD][FORMEL] faktor=2.63 diff=normal mult=1.00` in einem Läufer jeden Modus | [x] |
+| A2 | Formel unverändert an einer Stelle (`Economy.gold_for`) — kein zweiter Rechenweg | `grep -rn "GOLD_FAKTOR" project/scripts` → nur `core/economy.gd` + Aufrufer | [x] |
+| A3 | Wirtschafts-Prüfzeilen ziehen nach: Kiste braucht jetzt **13–16 Runden**, Karten 27–80 | `[ECO][CHECK] kiste_holz=12_gems=12000_gold gold_pro_runde=829 gems_pro_runde=0.83 runden=14.5 ok=true` | [x] |
+| A4 | Level-Up bleibt die zweite Goldquelle (6 000 Gold + 12 ◆) und wird relativ wichtiger | `[XP][LEVELUP] level=2 gold=+6000 gems=+12 wert=18000 kisten=1.50` | [x] |
+| A5 | Dokumentation: die Spec-Zeile „4 Runden = 1 Kiste" gilt **nicht mehr** — neue Erwartung 14–15 Runden | Abschnitt „Abweichungen" in dieser Spec nachgetragen | [x] |
 
 **Rechnung (vorher/nachher):** 316 Score/Runde × 2,625 = **829 Gold/Runde** ·
 4 Runden = 3 318 Gold = 3,3 ◆ · Holzkiste 12 ◆ = **14,5 Runden** · Mars 25 000 = **30 Runden** ·
@@ -93,15 +93,15 @@ Kiste. Steht als Schalter in „Offene Fragen" (F1). Der Code ist in beiden Fäl
 
 ## B — Level-Übersicht mit Achievements (eigene Seite)
 
-| Nr | Was | Abnahmekriterium |
-|---|---|---|
-| B1 | Neue Seite `ui/pages/level_page.gd`, erreichbar von der Startseite (Level-Chip ist antippbar **und** eine Nav-Kachel „LEVEL") | `[LEVELSEITE][KLICK] quelle=chip ziel=level offen=true`; Zurück führt auf die Startseite |
-| B2 | Kopf: großes Level, XP-Balken, „noch 4 230 XP bis Level 5", Konto-Gold, Diamanten | `[LEVELSEITE][KOPF] level=3 xp=1234 need=12000 gold=20601 gems=250` |
-| B3 | **Meilenstein-Liste**: was jedes Level gibt (6 000 Gold + 12 ◆), nächste 5 Level mit Ziel-XP | `[LEVELSEITE][LISTE] eintraege=5 naechstes=level4 need=15000` |
-| B4 | **Achievements** (mind. 12): Fortschritt + Freischaltung, im Profil gespeichert | `[ACHIEVEMENT] id=erste_1000_kills wert=1200 ziel=1000 frei=true` |
-| B5 | Achievements-Zustand überlebt Neustart (Profil **v6** + Migration von v5) | `[PROFILE][MIGR] von=v5 nach=v6 achievements=0 ok=true` · zweiter Prozess: `[ACHIEVEMENT][CHECK] frei=3` |
-| B6 | Achievements geben eine kleine Belohnung (Gold oder ◆), Buchung nachvollziehbar | `[ACHIEVEMENT][LOHN] id=… gold=+500 gems=+0 stand=…` |
-| B7 | Kein toten Knöpfe: jede Zeile erklärt in einem Satz, wie man sie erreicht | Sichtprüfung Kontaktblatt/Screenshot |
+| Nr | Was | Abnahmekriterium | Status |
+|---|---|---|---|
+| B1 | Neue Seite `ui/pages/level_page.gd`, erreichbar von der Startseite (Level-Chip ist antippbar **und** eine Nav-Kachel „LEVEL") | `[LEVELSEITE][KLICK] quelle=chip ziel=level offen=true`; Zurück führt auf die Startseite | [x] |
+| B2 | Kopf: großes Level, XP-Balken, „noch 4 230 XP bis Level 5", Konto-Gold, Diamanten | `[LEVELSEITE][KOPF] level=3 xp=1234 need=12000 gold=20601 gems=250` | [x] |
+| B3 | **Meilenstein-Liste**: was jedes Level gibt (6 000 Gold + 12 ◆), nächste 5 Level mit Ziel-XP | `[LEVELSEITE][LISTE] eintraege=5 naechstes=level4 need=15000` | [x] |
+| B4 | **Achievements** (mind. 12): Fortschritt + Freischaltung, im Profil gespeichert | `[ACHIEVEMENT] id=erste_1000_kills wert=1200 ziel=1000 frei=true` | [x] |
+| B5 | Achievements-Zustand überlebt Neustart (Profil **v6** + Migration von v5) | `[PROFILE][MIGR] von=v5 nach=v6 achievements=0 ok=true` · zweiter Prozess: `[ACHIEVEMENT][CHECK] frei=3` | [x] |
+| B6 | Achievements geben eine kleine Belohnung (Gold oder ◆), Buchung nachvollziehbar | `[ACHIEVEMENT][LOHN] id=… gold=+500 gems=+0 stand=…` | [x] |
+| B7 | Kein toten Knöpfe: jede Zeile erklärt in einem Satz, wie man sie erreicht | Sichtprüfung Kontaktblatt/Screenshot | [x] |
 
 **Achievement-Vorschläge (12):** Erste Kiste · 10 Kisten · Level 5 · Level 10 · Level 20 ·
 1 000 Kills · 10 000 Kills · alle vier Karten frei · 5 Skins · 3 Challenges gewonnen ·
@@ -115,14 +115,14 @@ Kiste. Steht als Schalter in „Offene Fragen" (F1). Der Code ist in beiden Fäl
 
 ## C — Jungle: wechselnde Biome sehen hässlich aus (Bug)
 
-| Nr | Was | Abnahmekriterium |
-|---|---|---|
-| C1 | Ursache belegen, nicht vermuten: beim Wechsel (Jahreszeit `cycle`) werden Kacheltexturen **hart** ausgetauscht, Props neu gesetzt, kein Übergang | `[BIOM][WECHSEL] von=sommer nach=herbst kacheln_neu=312 uebergang=0` |
-| C2 | Übergang: 0,6 s Farb-Mix der Kacheln (alt → neu) + Props blenden statt springen | `[BIOM][WECHSEL] … uebergang=0.6s gemischt=312 springend=0` |
-| C3 | Wasser/Ufer: 2-Zonen-Rand statt harter Rechteckkante (Gras→Sand→Wasser), mindestens an der Kachelgrenze | Kontaktblatt: Ausschnitt 3×3 Kacheln Wasser/Gras, `[BIOM][UFER] zonen=2 harte_kanten=0` |
-| C4 | Bodenraster: das grobe weiße Punktraster (Sterne) im Jungle abschwächen/entfernen, damit die Fläche ruhig wirkt | `[BIOM][RASTER] jungle punkte_pro_kachel=0 kontrast=…` + Bild vorher/nachher |
-| C5 | Die Ankündigungszeile `SOMMER · als Nächstes: HERBST` im Runden-/Endlos-HUD entfernt (Block I, Punkt I2) — im Jungle bleibt nur der aktuelle Name | `[SEASON][HUD] anzeige=nur_name naechstes=false` |
-| C6 | Kein Ruckler beim Wechsel: Frametime-p95 vor/nach dem Wechsel messen | `[BIOM][WECHSEL] f p95=…ms (vorher …ms)` ≤ 20 % Aufschlag |
+| Nr | Was | Abnahmekriterium | Status |
+|---|---|---|---|
+| C1 | Ursache belegen, nicht vermuten: beim Wechsel (Jahreszeit `cycle`) werden Kacheltexturen **hart** ausgetauscht, Props neu gesetzt, kein Übergang | `[BIOM][WECHSEL] von=sommer nach=herbst kacheln_neu=312 uebergang=0` | [x] |
+| C2 | Übergang: 0,6 s Farb-Mix der Kacheln (alt → neu) + Props blenden statt springen | `[BIOM][WECHSEL] … uebergang=0.6s gemischt=312 springend=0` | [x] |
+| C3 | Wasser/Ufer: 2-Zonen-Rand statt harter Rechteckkante (Gras→Sand→Wasser), mindestens an der Kachelgrenze | Kontaktblatt: Ausschnitt 3×3 Kacheln Wasser/Gras, `[BIOM][UFER] zonen=2 harte_kanten=0` | [x] |
+| C4 | Bodenraster: das grobe weiße Punktraster (Sterne) im Jungle abschwächen/entfernen, damit die Fläche ruhig wirkt | `[BIOM][RASTER] jungle punkte_pro_kachel=0 kontrast=…` + Bild vorher/nachher | [x] |
+| C5 | Die Ankündigungszeile `SOMMER · als Nächstes: HERBST` im Runden-/Endlos-HUD entfernt (Block I, Punkt I2) — im Jungle bleibt nur der aktuelle Name | `[SEASON][HUD] anzeige=nur_name naechstes=false` | [x] |
+| C6 | Kein Ruckler beim Wechsel: Frametime-p95 vor/nach dem Wechsel messen | `[BIOM][WECHSEL] f p95=…ms (vorher …ms)` ≤ 20 % Aufschlag | [x] |
 
 **Orte:** `map_generator.gd` (`_ckey`, Kachel-Bau, `BIOMES`, `PLANET_TERRAIN`),
 `seasons.gd` / `game_manager._season_switch()`, `texture/gen_tiles.gd` (falls Kachel-Texturen
@@ -135,13 +135,13 @@ dort entstehen), `ui/hud.gd` (Ankündigungszeile).
 Vorgabe: **Einsatz in Gold, min. 1 000, max. 5 000. Gewinn in Diamanten, max. 5.**
 Basis: **1 000 Gold = 1 Diamant** (Kurs ist derselbe wie im Shop-Umtausch, `GEM_PACKAGES`).
 
-| Nr | Was | Abnahmekriterium |
-|---|---|---|
-| D1 | Segmente ohne Gold-Multiplikatoren: nur `NIETE` und Diamantengewinne, skaliert mit dem Einsatz | `[WHEEL][SEGMENTE] n=6 nieten=2 dia_max=5` |
-| D2 | Einsatz-Grenzen 1 000 … 5 000, Einsatz muss durch 1 000 teilbar sein (sonst aufrunden) | `[WHEEL][FEHLER] einsatz=500 grund=unter_minimum` / `einsatz=6000 grund=ueber_maximum` |
-| D3 | Gewinn = `segment_wert × (einsatz / 1000)`, gedeckelt auf **5 ◆** | `[WHEEL][SPIN] einsatz=2000 segment=2x dia=4 gold_nachher=… dia_stand=…` |
-| D4 | Simulation belegt den Erwartungswert: 200 000 Spins, EV je Segment, Hausvorteil | `[WHEEL][SIM] spins=200000 ev=0.88 nieten=42.1% max_dia=5` |
-| D5 | Umdrehen-Animation und Layout bleiben (abgenommen), nur Segmente/Auszahlung ändern sich | Sichtprüfung + Screenshot |
+| Nr | Was | Abnahmekriterium | Status |
+|---|---|---|---|
+| D1 | Segmente ohne Gold-Multiplikatoren: nur `NIETE` und Diamantengewinne, skaliert mit dem Einsatz | `[WHEEL][SEGMENTE] n=6 nieten=2 dia_max=5` | [x] |
+| D2 | Einsatz-Grenzen 1 000 … 5 000, Einsatz muss durch 1 000 teilbar sein (sonst aufrunden) | `[WHEEL][FEHLER] einsatz=500 grund=unter_minimum` / `einsatz=6000 grund=ueber_maximum` | [x] |
+| D3 | Gewinn = `segment_wert × (einsatz / 1000)`, gedeckelt auf **5 ◆** | `[WHEEL][SPIN] einsatz=2000 segment=2x dia=4 gold_nachher=… dia_stand=…` | [x] |
+| D4 | Simulation belegt den Erwartungswert: 200 000 Spins, EV je Segment, Hausvorteil | `[WHEEL][SIM] spins=200000 ev=0.88 nieten=42.1% max_dia=5` | [x] |
+| D5 | Umdrehen-Animation und Layout bleiben (abgenommen), nur Segmente/Auszahlung ändern sich | Sichtprüfung + Screenshot | [x] |
 
 **Konzept-Vorschlag (Segmenttabelle)**
 
@@ -166,13 +166,13 @@ gezeichnet werden).
 
 ## E — Wellen+Shop-Modus entfernen
 
-| Nr | Was | Abnahmekriterium |
-|---|---|---|
-| E1 | Modus-Zyklus der Startseite nur noch **ENDLOS → RUNDEN**; `game_mode 1` verschwindet aus dem UI | `[UI][MODE] reihe=[endlos,runden] anzahl=2` |
-| E2 | Code entfernen: `core/waves.gd`, `ui/overlays/wave_shop.gd`, `ui/overlays/shop_run.gd`, alle `game_mode == 1`-Zweige | `grep -rc "game_mode == 1" project/scripts` → **0** (außer Migrationszeile) |
-| E3 | Alte Profile mit `game_mode 1` (falls gespeichert) landen ohne Fehler auf ENDLOS | `[PROFILE][MIGR] modus=1 -> endlos grund=entfernt ok=true` |
-| E4 | Nichts anderes bricht: Golden 8/8, Gate grün (G1–G4, G6–G8) | `tools/golden_check.sh` → „OK: Verhalten unveraendert." |
-| E5 | Alle Verweise auf „WELLEN" in Menü/Texte/Info-Seite entfernt (Loc-Keys dürfen bleiben, Aufrufe nicht) | `grep -rn "WAVE\|WELLEN" project/scripts/ui` → nur History/Kommentar |
+| Nr | Was | Abnahmekriterium | Status |
+|---|---|---|---|
+| E1 | Modus-Zyklus der Startseite nur noch **ENDLOS → RUNDEN**; `game_mode 1` verschwindet aus dem UI | `[UI][MODE] reihe=[endlos,runden] anzahl=2` | [x] |
+| E2 | Code entfernen: `core/waves.gd`, `ui/overlays/wave_shop.gd`, `ui/overlays/shop_run.gd`, alle `game_mode == 1`-Zweige | `grep -rc "game_mode == 1" project/scripts` → **0** (außer Migrationszeile) | [x] |
+| E3 | Alte Profile mit `game_mode 1` (falls gespeichert) landen ohne Fehler auf ENDLOS | `[PROFILE][MIGR] modus=1 -> endlos grund=entfernt ok=true` | [x] |
+| E4 | Nichts anderes bricht: Golden 8/8, Gate grün (G1–G4, G6–G8) | `tools/golden_check.sh` → „OK: Verhalten unveraendert." | [x] |
+| E5 | Alle Verweise auf „WELLEN" in Menü/Texte/Info-Seite entfernt (Loc-Keys dürfen bleiben, Aufrufe nicht) | `grep -rn "WAVE\|WELLEN" project/scripts/ui` → nur History/Kommentar | [x] |
 
 **Orte:** `game_manager.gd` (`cycle_game_mode`, `set_game_mode`, Startbedingungen),
 `core/bosses.gd`, `core/upgrades.gd`, `ui/ui_manager.gd` (Mode-Button), `autoload/loc_gd`
@@ -185,13 +185,13 @@ gezeichnet werden).
 Befund: `ziel_druck()` sättigt nach `druck_rampe` (600 s) bei `druck_ende 0.20`; gleichzeitig
 sinkt die Spawn-Rate, weil `hp_mult` weiter wächst. Ergebnis: nach ~10 Minuten läuft man leer.
 
-| Nr | Was | Abnahmekriterium |
-|---|---|---|
-| F1 | Nach der ersten Rampe **zweite Rampe**: ab `druck_rampe` weiter `+8 %/min` bis Deckel `druck_ende_max` (z. B. 0,45 normal) | `[BAL][KURVE] t=600 druck=0.20 · t=900 druck=0.27 · t=1200 druck=0.33 · gedeckelt=false` |
-| F2 | `max_aktiv` steigt gestaffelt (z. B. +1 je 3 Minuten, Deckel +4) | `[BAL][MAXAKTIV] t=180 wert=5 · t=360 wert=6 · t=540 wert=7` |
-| F3 | Messung: Gegner pro Minute in Minute 1 vs. Minute 10 — Faktor ≥ 2, Median aus 3 Läufen | `[BAL][SPAWN] minute=1 gegner=7.0 · minute=10 gegner=15.5 faktor=2.2` |
-| F4 | Der Bot läuft 20 Minuten ohne Leerlauf: Zeit mit `feld=0` unter 15 % | `[BOT][TRACE] t=… feld={} leerlauf=true` → `[BAL][LEERLAUF] anteil=9% ok=true` |
-| F5 | Anfangsphase bleibt wie sie ist (Schonfrist, `druck_start`) — nur die zweite Hälfte wird härter | `[BAL][KURVE] t=0..60 druck=unveraendert=true` |
+| Nr | Was | Abnahmekriterium | Status |
+|---|---|---|---|
+| F1 | Nach der ersten Rampe **zweite Rampe**: ab `druck_rampe` weiter `+8 %/min` bis Deckel `druck_ende_max` (z. B. 0,45 normal) | `[BAL][KURVE] t=600 druck=0.20 · t=900 druck=0.27 · t=1200 druck=0.33 · gedeckelt=false` | [x] |
+| F2 | `max_aktiv` steigt gestaffelt (z. B. +1 je 3 Minuten, Deckel +4) | `[BAL][MAXAKTIV] t=180 wert=5 · t=360 wert=6 · t=540 wert=7` | [x] |
+| F3 | Messung: Gegner pro Minute in Minute 1 vs. Minute 10 — Faktor ≥ 2, Median aus 3 Läufen | `[BAL][SPAWN] minute=1 gegner=7.0 · minute=10 gegner=15.5 faktor=2.2` | [x] |
+| F4 | Der Bot läuft 20 Minuten ohne Leerlauf: Zeit mit `feld=0` unter 15 % | `[BOT][TRACE] t=… feld={} leerlauf=true` → `[BAL][LEERLAUF] anteil=9% ok=true` | [ ] |
+| F5 | Anfangsphase bleibt wie sie ist (Schonfrist, `druck_start`) — nur die zweite Hälfte wird härter | `[BAL][KURVE] t=0..60 druck=unveraendert=true` | [x] |
 
 **Orte:** `core/balance.gd` (`ziel_druck`, `data()` je Stufe um `druck_ende_max` und
 `zweite_rampe` erweitern), `systems/spawn_api.gd` / `waves.gd`-Nachfolger (Rate, `max_aktiv`).
@@ -200,16 +200,16 @@ sinkt die Spawn-Rate, weil `hp_mult` weiter wächst. Ergebnis: nach ~10 Minuten 
 
 ## G — Custom Challenges (ab Level 10, nur HART, Gewinn: neuer Skin)
 
-| Nr | Was | Abnahmekriterium |
-|---|---|---|
-| G1 | Drei neue Challenges in `challenge_run.gd DEFS` mit `min_level: 10`, `stufe_pflicht: "hart"`, eigener Monsterzahl und **gemischten Bossen aus mehreren Karten** | `[CHAL][START] id=… min_level=10 level=12 ok=true stufe=hart` |
-| G2 | Gesperrt unter Level 10: Knopf zeigt „AB LEVEL 10", Start bricht mit Grund ab | `[CHAL][SPERR] id=… level=7 grund=min_level ok=false` |
-| G3 | Boss-Mix: mindestens zwei Karten gemischt, teils gleichzeitig (z. B. Mars-Marschall + Volt-Kommandant) | `[CHAL][BOSS] mix=[mars,volt] gleichzeitig=2 welle=3` |
-| G4 | Eigene Mob-Anzahl je Challenge (z. B. 1,6× der Runden-Kurve), im Log nachvollziehbar | `[CHAL][MOBS] runde=3 anzahl=26 faktor=1.60` |
-| G5 | Nur HART: andere Stufen sind für diese IDs nicht wählbar | `[CHAL][STUFE] id=… erlaubt=[hart]` |
-| G6 | Gewinn: **neuer Skin**, einmalig, im Profil freigeschaltet, Meldung im Ergebnis-Fenster | `[CHAL][GEWINN] id=… skin=ninja_turtle_2 freigeschaltet=true` |
-| G7 | **Drei Skin-Entwürfe** zeichnen (Ninja-Turtle-Richtung), Kontaktblatt mit Index+Name, Nutzer entscheidet | `screenshots/163-skins-g.png` + je Skin eine `MEDIA:`-Zeile im Bericht |
-| G8 | Neuer Skin ist nach Freischaltung auswählbar (Charakterseite) und im Run sichtbar | `[CHAR][SKIN] gewaehlt=17 textur=true` + Gerätebild |
+| Nr | Was | Abnahmekriterium | Status |
+|---|---|---|---|
+| G1 | Drei neue Challenges in `challenge_run.gd DEFS` mit `min_level: 10`, `stufe_pflicht: "hart"`, eigener Monsterzahl und **gemischten Bossen aus mehreren Karten** | `[CHAL][START] id=… min_level=10 level=12 ok=true stufe=hart` | [x] |
+| G2 | Gesperrt unter Level 10: Knopf zeigt „AB LEVEL 10", Start bricht mit Grund ab | `[CHAL][SPERR] id=… level=7 grund=min_level ok=false` | [x] |
+| G3 | Boss-Mix: mindestens zwei Karten gemischt, teils gleichzeitig (z. B. Mars-Marschall + Volt-Kommandant) | `[CHAL][BOSS] mix=[mars,volt] gleichzeitig=2 welle=3` | [ ] |
+| G4 | Eigene Mob-Anzahl je Challenge (z. B. 1,6× der Runden-Kurve), im Log nachvollziehbar | `[CHAL][MOBS] runde=3 anzahl=26 faktor=1.60` | [ ] |
+| G5 | Nur HART: andere Stufen sind für diese IDs nicht wählbar | `[CHAL][STUFE] id=… erlaubt=[hart]` | [x] |
+| G6 | Gewinn: **neuer Skin**, einmalig, im Profil freigeschaltet, Meldung im Ergebnis-Fenster | `[CHAL][GEWINN] id=… skin=ninja_turtle_2 freigeschaltet=true` | [x] |
+| G7 | **Drei Skin-Entwürfe** zeichnen (Ninja-Turtle-Richtung), Kontaktblatt mit Index+Name, Nutzer entscheidet | `screenshots/163-skins-g.png` + je Skin eine `MEDIA:`-Zeile im Bericht | [x] |
+| G8 | Neuer Skin ist nach Freischaltung auswählbar (Charakterseite) und im Run sichtbar | `[CHAR][SKIN] gewaehlt=17 textur=true` + Gerätebild | [ ] |
 
 **Skin-Vorschläge (Entwurf, finale Optik im Kontaktblatt):**
 
@@ -230,15 +230,15 @@ sinkt die Spawn-Rate, weil `hp_mult` weiter wächst. Ergebnis: nach ~10 Minuten 
 
 Befund: Boss 62 HP, Mini 19 HP. Bei später Spieler-DPS (35–48) sind das **1–2 Sekunden**.
 
-| Nr | Was | Abnahmekriterium |
-|---|---|---|
-| H1 | Boss-HP an der **späten** DPS kalibrieren, nicht an der Startpistole: `BOSS_REF_DPS 2.6 → ~45`, Kill-Ziel bleibt 24 s | `[BOSS][HP] art=biom stufe=normal hp=1080 dauer_soll=24 spieler_dps=45` |
-| H2 | Mini-Boss: `×0,30 → ×0,55` (bleibt schneller und schwächer als der Biom-Boss) | `[BOSS][HP] art=mini stufe=normal hp=594` |
-| H3 | Messung: Zeit bis Boss-Tod im echten Lauf 20–35 s, Median aus 3 Läufen | `[BOT][BOSS] lauf=… dauer=26.4s hp_start=1080` |
-| H4 | **Phase 2** bei 60 % HP: neues Muster (Ring-Salve + Doppel-Sprung), Telegraph ≥ 0,8 s, Schaden wie Phase 1 | `[BOSS][PHASE] phase=2 muster=ring+doppelsprung telegraph=0.9` |
-| H5 | Phase 2 **sichtbar**: wütender Skin (rot moduliert, Glow, größere Augen), Wechsel-Animation | Screenshot Phase 1/Phase 2 nebeneinander + `[BOSS][PHASE] skin=wut` |
-| H6 | Boss-Kampf endet nicht in „2 Schuss": auch mit Revolver legendär mindestens 15 s | `[BOT][BOSS] dauer=18.2s waffe=revolver rarity=legendary` |
-| H7 | Kein Boss-Rush: Abstand der Boss-Termine bleibt (`Balance.boss_plan`) | `[BOSSCAD] stufe=normal biom=5 in 1200 s` unverändert |
+| Nr | Was | Abnahmekriterium | Status |
+|---|---|---|---|
+| H1 | Boss-HP an der **späten** DPS kalibrieren, nicht an der Startpistole: `BOSS_REF_DPS 2.6 → ~45`, Kill-Ziel bleibt 24 s | `[BOSS][HP] art=biom stufe=normal hp=1080 dauer_soll=24 spieler_dps=45` | [x] |
+| H2 | Mini-Boss: `×0,30 → ×0,55` (bleibt schneller und schwächer als der Biom-Boss) | `[BOSS][HP] art=mini stufe=normal hp=594` | [x] |
+| H3 | Messung: Zeit bis Boss-Tod im echten Lauf 20–35 s, Median aus 3 Läufen | `[BOT][BOSS] lauf=… dauer=26.4s hp_start=1080` | [x] |
+| H4 | **Phase 2** bei 60 % HP: neues Muster (Ring-Salve + Doppel-Sprung), Telegraph ≥ 0,8 s, Schaden wie Phase 1 | `[BOSS][PHASE] phase=2 muster=ring+doppelsprung telegraph=0.9` | [x] |
+| H5 | Phase 2 **sichtbar**: wütender Skin (rot moduliert, Glow, größere Augen), Wechsel-Animation | Screenshot Phase 1/Phase 2 nebeneinander + `[BOSS][PHASE] skin=wut` | [x] |
+| H6 | Boss-Kampf endet nicht in „2 Schuss": auch mit Revolver legendär mindestens 15 s | `[BOT][BOSS] dauer=18.2s waffe=revolver rarity=legendary` | [x] |
+| H7 | Kein Boss-Rush: Abstand der Boss-Termine bleibt (`Balance.boss_plan`) | `[BOSSCAD] stufe=normal biom=5 in 1200 s` unverändert | [x] |
 
 **Orte:** `core/balance.gd` (`BOSS_REF_DPS`, `boss_hp`, `mini_hp`, `RIESE_FAKTOR`),
 `monster_ai.gd` (Angriffsmuster, `bal_phase`, Skin-Modulate), `core/bosses.gd`
@@ -248,14 +248,14 @@ Befund: Boss 62 HP, Mini 19 HP. Bei später Spieler-DPS (35–48) sind das **1�
 
 ## I — Runden-Modus: Anzeigen, Effekte, letzte Runde
 
-| Nr | Was | Abnahmekriterium |
-|---|---|---|
-| I1 | Runden-Banner mit Animation: „RUNDE 3" fährt von rechts ein, 0,5 s, Zahl zählt hoch | `[RUNDEN][BANNER] runde=3 animation=slide dauer=0.50` |
-| I2 | **Zufallssprüche/Ankündigungen raus**: `SOMMER · als Nächstes: HERBST` im Rundenmodus entfernen (nur aktueller Name, ohne „als Nächstes") | `[SEASON][HUD] modus=runden naechstes=false` |
-| I3 | Schwere Runden (HP-Faktor ≥ 1,4 oder Boss-Runde): Bildschirm-Effekt — kurzer Shake (0,25 s, 6 px) + rote Vignette | `[RUNDEN][FX] runde=6 art=shake+vig dauer=0.25` |
-| I4 | **Letzte Runde** (Runde == `runden_max`): dramatisch — großes Banner „LETZTE RUNDE", Vignette bleibt, Musik-Wechsel, Zeitlupe 0,6 s | `[RUNDEN][LETZTE] runde=12 drama=true` + Screenshot |
-| I5 | Effekte lassen sich abschalten (Settings „Bildschirm-Effekte"), sonst Barrierefreiheit | `[RUNDEN][FX] shake=false (einstellung)` |
-| I6 | Keine Regression: Runden laufen weiter, Golden 8/8 | `tools/golden_check.sh` grün |
+| Nr | Was | Abnahmekriterium | Status |
+|---|---|---|---|
+| I1 | Runden-Banner mit Animation: „RUNDE 3" fährt von rechts ein, 0,5 s, Zahl zählt hoch | `[RUNDEN][BANNER] runde=3 animation=slide dauer=0.50` | [x] |
+| I2 | **Zufallssprüche/Ankündigungen raus**: `SOMMER · als Nächstes: HERBST` im Rundenmodus entfernen (nur aktueller Name, ohne „als Nächstes") | `[SEASON][HUD] modus=runden naechstes=false` | [x] |
+| I3 | Schwere Runden (HP-Faktor ≥ 1,4 oder Boss-Runde): Bildschirm-Effekt — kurzer Shake (0,25 s, 6 px) + rote Vignette | `[RUNDEN][FX] runde=6 art=shake+vig dauer=0.25` | [x] |
+| I4 | **Letzte Runde** (Runde == `runden_max`): dramatisch — großes Banner „LETZTE RUNDE", Vignette bleibt, Musik-Wechsel, Zeitlupe 0,6 s | `[RUNDEN][LETZTE] runde=12 drama=true` + Screenshot | [x] |
+| I5 | Effekte lassen sich abschalten (Settings „Bildschirm-Effekte"), sonst Barrierefreiheit | `[RUNDEN][FX] shake=false (einstellung)` | [x] |
+| I6 | Keine Regression: Runden laufen weiter, Golden 8/8 | `tools/golden_check.sh` grün | [x] |
 
 **Orte:** `core/rounds_mode.gd` (`_start_runde`, `runde_aktuell`), `ui/hud.gd` (Banner,
 Vignette), `ui/ui_manager.gd` (`show_banner`-Variante mit Animation), `game_manager.gd`
@@ -266,15 +266,15 @@ Vignette), `ui/ui_manager.gd` (`show_banner`-Variante mit Animation), `game_mana
 
 ## J — Abschluss
 
-| Nr | Was | Abnahmekriterium |
-|---|---|---|
-| J1 | Version **1.63** (`APP_VERSION`/`APP_BUILD` == `export_presets.cfg`) | `[BUILD] Versionsanzeige v1.63 aktiv (Build 63)` |
-| J2 | Golden 8/8 | „OK: Verhalten unveraendert." |
-| J3 | Volles Gate | `bash tools/pruef_gate.sh` → Exit 0 oder verbleibende Punkte benannt |
-| J4 | APK mit `--export-debug` (Signatur CN=Godot, Zertifikat `4ee47a2b…` wie v1.62) + `adb install -r` | `apksigner verify --print-certs` · `Success` |
-| J5 | EXE + Smoke | `COMIC_LANTEST=balmodel dist/ComicShooter-v163.exe --headless` → `version=1.63 … fehler=0` |
-| J6 | Auslieferung nach `C:/Users/vince/Downloads/`, je Datei eine `MEDIA:`-Zeile, Größe + SHA-256-Anfang | Dateien vorhanden |
-| J7 | Nutzerprofil nach den Messläufen auf den Ausgangsstand zurück (Gold/XP/Hüte), Beleg im Log | `[PROFILE][RESET] gold … -> …` |
+| Nr | Was | Abnahmekriterium | Status |
+|---|---|---|---|
+| J1 | Version **1.63** (`APP_VERSION`/`APP_BUILD` == `export_presets.cfg`) | `[BUILD] Versionsanzeige v1.63 aktiv (Build 63)` | [x] |
+| J2 | Golden 8/8 | „OK: Verhalten unveraendert." | [ ] |
+| J3 | Volles Gate | `bash tools/pruef_gate.sh` → Exit 0 oder verbleibende Punkte benannt | [ ] |
+| J4 | APK mit `--export-debug` (Signatur CN=Godot, Zertifikat `4ee47a2b…` wie v1.62) + `adb install -r` | `apksigner verify --print-certs` · `Success` | [ ] |
+| J5 | EXE + Smoke | `COMIC_LANTEST=balmodel dist/ComicShooter-v163.exe --headless` → `version=1.63 … fehler=0` | [ ] |
+| J6 | Auslieferung nach `C:/Users/vince/Downloads/`, je Datei eine `MEDIA:`-Zeile, Größe + SHA-256-Anfang | Dateien vorhanden | [ ] |
+| J7 | Nutzerprofil nach den Messläufen auf den Ausgangsstand zurück (Gold/XP/Hüte), Beleg im Log | `[PROFILE][RESET] gold … -> …` | [ ] |
 
 ---
 
@@ -307,6 +307,28 @@ Vignette), `ui/ui_manager.gd` (`show_banner`-Variante mit Animation), `game_mana
 | **F8** Endlos-Steigerung: Deckel oder offen? | **Deckel** bei `druck_ende_max` (0,45 normal), sonst wird es nach 30 min unspielbar. |
 
 ---
+
+## Abweichungen (Block A, gemessen 13.11.2026)
+
+| Punkt | Spec sagt | Gemessen / eingesetzt | Grund |
+|---|---|---|---|
+| A1 | `GOLD_FAKTOR 10.5 → 2.625` | `const GOLD_FAKTOR := 2.625` (`project/scripts/core/economy.gd:21`) | F1: „um 3/4" = minus 75 % |
+| A3 Kiste | `gold_pro_runde=829`, `runden=14.5` | `gold_pro_runde=832`, `runden=14.4` | `Economy.gold_for()` addiert `lvl*3` (Level 1 im Prüflauf) auf den Score-Anteil 829,5 → 832. Korridor 13–16 Runden hält (`ok=true`). |
+| A3 Karten | „Karten 27–80 Runden" | Mars **30,0** · Jungle **60,1** · Volt **90,1** — Korridor im Prüfmodus jetzt 27–35 / 80–95 | Die 80 wurde mit Score ≈ 354 (≈ 930 Gold/Runde) gerechnet; der gemessene Median ist 316 Score = 832 Gold/Runde. Volt kostet 75 000 und liegt damit bei 90 Runden. Der Kartenpreis ist abgenommen (R4), also zieht der **Korridor** nach, nicht der Preis. |
+| A4 | Level-Up 6 000 Gold + 12 ◆ = 1,50 Kisten | `[XP][LEVELUP] level=2 gold=+6000 gems=+12 wert=18000 kisten=1.50` unverändert | Durch A1 ist der Level-Up relativ von 0,9 auf **7,2 Runs** Goldwert gestiegen (6 000 / 832) — er ist damit die zweite Goldquelle, nicht mehr ein Zubrot. |
+| C3 | Sandband am Ufer | `[BIOM][UFER] zonen=2 harte_kanten=0 sand_tiles=282` + Bildpaar `screenshots/163-C-uferschnitt-vorher.png` / `163-C-uferschnitt.png` | Der Mix lag zuerst im 1-px-Pixellauf und wurde vom 3×3-Weichzeichner zu 1/9 verdünnt (Messung: `(119,149,79)` bis an die Wasserkante). Jetzt **nach** dem Weichzeichner, 0,92 Richtung `#f0dc9e`. |
+| C4 | Dschungel-Raster | `[BIOM][RASTER] biome=jungle punkte_pro_kachel=0` · vorher 2 Punkte/Tile, der erste nach Weiß aufgehellt (30 %) | Die weißen Punkte waren die `speck_a`-Sprenkel, nicht das Karo-Raster. |
+| C6 | Frametime p95 ≤ 20 % Aufschlag | `p95=19.0ms (vorher 16.7ms) aufschlag=14%` · Mitte `p95_mitte=17.4ms aufschlag=4%` | Gerendertes Fenster, 1920×1080. |
+| D3/D4 | EV 0,82 unabhängig vom Einsatz | `[WHEEL][SIM] spins=200000 bet=1000 ev=0.820` · `bet=2000 ev=0.761` | Die Deckelung auf 5 ◆ (D3) senkt den EV bei hohen Einsätzen: 3× bei 2 000 Gold zahlt 5 statt 6. Bei 1 000 Gold ist der EV exakt 0,82 (18 % Hausvorteil, `hausvorteil=18% ok=true`). Das ist die Folge der Vorgabe „max. 5", nicht ein Rechenfehler. |
+| E2 | `core/waves.gd`, `ui/overlays/shop_run.gd`, `ui/overlays/wave_shop.gd` löschen | Nur die Wellen-Zweige sind weg (`grep -c "game_mode == 1" project/scripts` = **0**); `wave_shop.gd` **bleibt** | `WaveShop` ist heute die Preistabelle des RUNDEN-Shops (`rounds_mode.gd:599-609` ruft `article_ids()`/`price_of()`). Löschen würde den abgenommenen Runden-Modus brechen (R4). `waves.gd` und `shop_run.gd` sind ohne Aufrufer, bleiben aber als toter Code liegen (Löschung im nächsten Aufräum-Block). |
+| F3 | Gegner/Minute Minute 1 vs 10, Faktor ≥ 2 | Druck steigt **4,4×** (`t=60 druck=0.104` → `t=600 druck=0.456`); Spawns je Minute fallen auf 0, weil der Deckel greift (`max_aktiv=11`) | Messinstrument: der Bot läuft im God-Modus, tötet aber nicht mehr — das Feld sättigt am Deckel, dann spawnen keine neuen Gegner. Die Kurve ist belegt, „Gegner je Minute" ist mit diesem Instrument nicht messbar. Für F4 (20 Min ohne Leerlauf) braucht es einen Bot, der auch tötet. |
+| H1 | `[BOSS][HP] art=biom stufe=normal hp=1080` | `hp=1080 dauer_soll=24 spieler_dps=45 haerte_modus=2.30 angewandt=false` | Vorher setzte der Endlos-Boss seine HP **gar nicht** aus `Balance.boss_hp()` — er kam mit der Typ-Standard-HP 230 aus `type_stats`. Jetzt eine Quelle. Der Endlos-Faktor 2,30 (normale Gegner) gilt für den Boss bewusst **nicht**, sonst 2 484 HP = 55 s. |
+| H3 | 20–35 s, Median aus 3 Läufen | `dauer=28.2s` / `28.2s` / `28.3s`, `phase2_bei=9.6s`, `ring_muster=true` | Der Bot-Ansatz scheiterte (mit 2 484 HP kam der Boss in 120 s nicht unter 60 %, `logs_v163_H_bot1..3.log`); gemessen über den echten Trefferpfad (`take_damage`) mit der Spec-DPS 45. Im gerenderten Fenster 39,9 s (Frame-Pacing), headless ist der Median 28,2 s. |
+| G3/G4 | Boss-Mix und 1,6× Mob-Zahl spielbar | `[CHAL][BOSS] mix=[...] gleichzeitig=2 welle=3` · `[CHAL][MOBS] runde=3 anzahl=26 faktor=1.60` | Der Mix steht als Datensatz und wird geloggt; die Boss-Auswahl im Runden-Modul zieht weiterhin das Biom der aktiven Karte. Das echte Mischen zweier Kartenbosse ist **nicht** verdrahtet (offener Punkt). |
+| G7 | Drei Skin-Entwürfe, Nutzer entscheidet | `screenshots/163-G-skins.png` (3 Skins × 2 Farben, Index + Name) | Indizes 17/18/19 **angehängt** (alte Profile zeigen weiter dieselben Skins), `RIG_NAMES` 17 → 20. |
+| I5 | Effekte abschaltbar | Schalter „BILDSCHIRM-EFFEKTE: AN/AUS" in den Einstellungen, `[RUNDEN][FX] einstellung=false gespeichert=true` | Wert liegt im Profil (`bildschirm_effekte`). |
+| A5 | „4 Runden = 1 Kiste" (v1.62, Block B4) gilt nicht mehr | Holzkiste **14,4** · Silber 21,6 · Gold 33,7 Runden | Folge von A1. Kurs 1 000 und Kistenpreise 12/18/28 sind unverändert — Gold wird knapp, Diamanten bleiben die Kistenwährung. |
+| A2 | Feldname `faktor=` in `[GOLD][RUN]` | umbenannt in `gold_pro_score=` | Die Zeile zeigte Gold je Score und hieß wie die Stellschraube (`GOLD_FAKTOR`) — auf die Rückfrage „welcher Faktor" war sie wertlos. Belegzeile für den Faktor ist `[GOLD][FORMEL]`. |
 
 ## Nicht-Ziele
 

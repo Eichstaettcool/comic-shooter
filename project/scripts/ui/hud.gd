@@ -177,7 +177,11 @@ func _create_hud():
 	right.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	right.offset_left = -436.0
 	right.offset_right = -18.0
-	right.offset_top = 14.0
+	# v1.77 (E): vorher 14. Pause- und PING-Knopf sitzen bei y=14..74 und lagen damit
+	# UEBER dem Waffenkasten (gemessen: PauseButton deckt 2 % der Waffenzeile,
+	# Beleg [HUD][WAFFEN] ... ueberdeckt_von=["PauseButton=2%"]). Jetzt beginnt die
+	# rechte Spalte unter den beiden Knoepfen.
+	right.offset_top = 80.0
 	right.add_theme_constant_override("separation", 8)
 	right.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	host.hud.add_child(right)
@@ -251,8 +255,11 @@ func _create_hud():
 		var ub := Button.new()
 		ub.custom_minimum_size = Vector2(136, 64)
 		ub.focus_mode = Control.FOCUS_NONE
-		ub.text = "TRANK x0"
-		ub.set_meta("loc_fmt", true)
+		ub.text = "TRANK x0" if str(kind) == "potion" else "BOMBE x0"
+		# v1.77 (F): KEIN loc_fmt-Meta mehr - der Knopf wurde beim Sprachwechsel
+		# uebersprungen und blieb deutsch ("TRANK x0"). Die Uebersetzung laeuft jetzt
+		# ueber Loc.apply_tree (Praefix-Regel "TRANK x"), spaeter ueber
+		# refresh_utility_hud (Loc.t).
 		ub.add_theme_font_size_override("font_size", 20)
 		ub.add_theme_stylebox_override("normal", host._hud_comic_sb(0.88, Color(0.42, 0.48, 0.60), 8, 8))
 		ub.add_theme_stylebox_override("hover", host._hud_comic_sb(0.95, COMIC_YELLOW, 8, 8))
@@ -520,6 +527,12 @@ func _create_touch_controls():
 	host.shoot_btn2.visible = false
 	host.touch_layer.add_child(host.shoot_btn2)
 
+	# v1.85 (Couch): Wenn die Rolle schon bekannt ist (Bildschirm), bleiben die
+	# Touch-Controls sofort aus - sonst stehen Joystick/Feuer auf dem Fernseher.
+	if host.get("_bildschirm_modus") != null and bool(host.get("_bildschirm_modus")):
+		host.touch_layer.visible = false
+		print("[COUCH][HUD] touch=nach_bau_aus grund=bildschirm_rolle")
+
 
 
 
@@ -691,9 +704,13 @@ func update_season_hud(cur_name: String, next_name: String, col: Color) -> void:
 		host.season_hud_label.text = ""
 		return
 	# v1.41 (F5): Jahreszeit-Zeile uebersetzen (Name + "als Naechstes")
+	# v1.63 (C5/I2): die Ankuendigung ist raus - nur der aktuelle Name.
 	var txt: String = Loc.t(cur_name)
 	if next_name != "":
 		txt += Loc.t("   ·   als Nächstes: ") + Loc.t(next_name)
+	if txt != str(host.get_meta("season_hud_zuletzt", "")):
+		host.set_meta("season_hud_zuletzt", txt)
+		print("[SEASON][HUD] anzeige=nur_name naechstes=false text=\"%s\"" % txt)
 	host.season_hud_label.text = txt
 	host.season_hud_label.set_meta("loc_fmt", true)
 	host.season_hud_label.set_meta("loc_fmt", true)
@@ -765,13 +782,36 @@ func update_health(current: int, maximum: int, pid: int = 1) -> void:
 		var last = arr.pop_back()
 		if last:
 			last.queue_free()
+	var voll: Texture2D = TextureManager.get_texture("heart_full")
 	for i in range(arr.size()):
 		var heart = arr[i]
 		if heart:
 			if i < current:
-				heart.texture = TextureManager.get_texture("heart_full")
+				var war_leer: bool = heart.texture != voll
+				heart.texture = voll
+				# v1.74 (C2): Das neu gefuellte Herz pulsiert kurz - sonst sieht man
+				# beim Heilen nur, dass ein Icon umspringt.
+				if war_leer and i == current - 1:
+					_puls_herz(heart, i)
 			else:
 				heart.texture = TextureManager.get_texture("heart_empty")
+
+
+# v1.74 (C2/C3): Puls eines HUD-Herzens. Immer auf Scale 1,0 zurueck und einen
+# laufenden Tween vorher stoppen - zwei parallele Tweens auf einem Control
+# liessen das Herz zu gross stehen (genau der gemeldete "verbuggte" Look).
+func _puls_herz(h: Control, idx: int) -> void:
+	var alt = h.get_meta("puls_tw", null)
+	if alt != null and is_instance_valid(alt) and (alt as Tween).is_valid():
+		(alt as Tween).kill()
+	h.scale = Vector2.ONE
+	h.pivot_offset = h.size * 0.5
+	var tw: Tween = h.create_tween()
+	h.set_meta("puls_tw", tw)
+	tw.tween_property(h, "scale", Vector2(1.22, 1.22), 0.12).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(h, "scale", Vector2.ONE, 0.20).set_trans(Tween.TRANS_SINE)
+	tw.tween_callback(func() -> void: h.scale = Vector2.ONE)
+	print("[EFFEKT][HEIL] herz_puls=1 index=%d scale_start=1.00 scale_ende=1.00" % idx)
 
 
 func update_combo(count: int, mult: float) -> void:
@@ -937,3 +977,210 @@ func set_wave_icons(shop: bool, next: bool) -> void:
 func set_rounds_preview(txt: String) -> void:
 	if host.wave_preview != null:
 		host.wave_preview.text = txt
+
+
+# ============ v1.88 (A4): aus ui_manager.gd ausgelagert (Schicht HUD) ===========
+func clear_partner() -> void:
+	clear_partner_slots()
+	if host.partner_box:
+		host.partner_box.visible = false
+
+func show_round_banner(nr: int, dauer: float = 0.5, letzte: bool = false) -> void:
+	# "RUNDE 3" faehrt von rechts ein, die Zahl zaehlt hoch.
+	if host.round_banner == null or not is_instance_valid(host.round_banner):
+		host.round_banner = Label.new()
+		host.round_banner.name = "RoundBanner"
+		host.round_banner.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
+		host.round_banner.label_settings = host._make_label_settings(64, Color(1.0, 0.92, 0.45), 12)
+		host.add_child(host.round_banner)
+	var vp: Vector2 = host.get_viewport().get_visible_rect().size
+	host.round_banner.size = Vector2(vp.x, 120)
+	host.round_banner.position = Vector2(vp.x, vp.y * 0.30)
+	host.round_banner.modulate = Color(1, 1, 1, 1)
+	host.round_banner.text = "RUNDE 1"
+	host.round_banner.show()
+	var farbe: Color = Color(1.0, 0.35, 0.30) if letzte else Color(1.0, 0.92, 0.45)
+	host.round_banner.add_theme_color_override("font_color", farbe)
+	var tw: Tween = host.create_tween()
+	tw.tween_property(host.round_banner, "position:x", 0.0, dauer).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	# Zahl hochzaehlen (kein zweiter Rechenweg: dieselbe Zahl wie im HUD)
+	for i in range(1, maxi(2, nr + 1)):
+		tw.tween_callback(_set_round_text.bind(i))
+		tw.tween_interval(dauer / float(maxi(1, nr)))
+	tw.tween_interval(0.7)
+	tw.tween_property(host.round_banner, "modulate:a", 0.0, 0.35)
+	tw.tween_callback(func():
+		if is_instance_valid(host.round_banner):
+			host.round_banner.hide())
+
+func screen_fx(art: String, dauer: float = 0.25) -> void:
+	# Shake ueber die Kamera + rote Vignette. Abschaltbar (Einstellung I5).
+	if not bool(host.game_manager.get("bildschirm_effekte")):
+		print("[RUNDEN][FX] shake=false (einstellung)")
+		return
+	var cam: Camera2D = host.get_viewport().get_camera_2d()
+	if cam != null:
+		var tw: Tween = host.create_tween()
+		var px: float = 6.0
+		tw.tween_property(cam, "offset", Vector2(px, -px * 0.5), dauer * 0.25)
+		tw.tween_property(cam, "offset", Vector2(-px, px * 0.5), dauer * 0.25)
+		tw.tween_property(cam, "offset", Vector2.ZERO, dauer * 0.25)
+		tw.tween_property(cam, "offset", Vector2.ZERO, dauer * 0.25)
+	if host.fx_vignette == null or not is_instance_valid(host.fx_vignette):
+		host.fx_vignette = ColorRect.new()
+		host.fx_vignette.name = "FXVignette"
+		host.fx_vignette.color = Color(0.75, 0.05, 0.05, 0.0)
+		host.fx_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		host.fx_vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
+		host.add_child(host.fx_vignette)
+	var ziel_a: float = 0.34 if art == "letzte" else 0.18
+	var vw: Tween = host.create_tween()
+	vw.tween_property(host.fx_vignette, "color:a", ziel_a, dauer * 0.4)
+	vw.tween_property(host.fx_vignette, "color:a", 0.0, dauer * 1.6)
+	print("[RUNDEN][FX] art=%s dauer=%.2f vignette=%.2f" % [art, dauer, ziel_a])
+
+func _set_round_text(n: int) -> void:
+	if host.round_banner != null and is_instance_valid(host.round_banner):
+		host.round_banner.text = "RUNDE %d" % n
+
+func set_boss_name(txt: String) -> void:
+	if host.boss_name_label == null:
+		return
+	host.boss_name_label.text = txt
+	host.boss_name_label.visible = txt != ""
+	print("[BOSS][NAME] %s" % txt)
+
+func hide_boss_bar() -> void:
+	# Runde 26: Leiste ausblenden, wenn kein Boss mehr da ist
+	if host.boss_bar != null:
+		host.boss_bar.visible = false
+		host.boss_bar.modulate.a = 1.0
+	if host.boss_name_label != null:
+		host.boss_name_label.visible = false
+
+func show_boss_warning(n: int) -> void:
+	var banner = Label.new()
+	banner.name = "BossBanner"
+	banner.text = "!!! BOSS %d NAHT !!!" % n
+	banner.label_settings = host._make_label_settings(72, Color(1.0, 0.25, 0.2), 14)
+	banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	banner.offset_top = 220
+	banner.offset_bottom = 320
+	banner.z_index = 40
+	banner.process_mode = Node.PROCESS_MODE_ALWAYS
+	host.hud.add_child(banner)
+	var tw := banner.create_tween()
+	tw.tween_interval(2.6)
+	tw.tween_property(banner, "modulate:a", 0.0, 0.5)
+	tw.tween_callback(banner.queue_free)
+
+func set_ping_visible(on: bool) -> void:
+	# Runde 34: Ping-Knopf nur im Mehrspieler
+	if host.ping_btn != null:
+		host.ping_btn.visible = on
+
+func _on_ping_pressed() -> void:
+	if host.game_manager != null and host.game_manager.has_method("send_ping"):
+		host.game_manager.call("send_ping")
+
+func clear_partner_slots() -> void:
+	host.partner_slots.clear()
+	if host.partner_list:
+		for c in host.partner_list.get_children():
+			c.queue_free()
+	host.partner_rows.clear()
+	if host.partner_list:
+		host.partner_list.visible = false
+
+func _make_partner_row(slot: int) -> Dictionary:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 1)
+	host.partner_list.add_child(box)
+
+	var tag := Label.new()
+	tag.add_theme_font_size_override("font_size", 22)
+	tag.add_theme_color_override("font_color", Color(1.0, 0.74, 0.5))
+	box.add_child(tag)
+
+	var hearts := HBoxContainer.new()
+	hearts.add_theme_constant_override("separation", 2)
+	box.add_child(hearts)
+
+	var wrow := HBoxContainer.new()
+	wrow.add_theme_constant_override("separation", 6)
+	box.add_child(wrow)
+
+	var icon := TextureRect.new()
+	icon.custom_minimum_size = Vector2(36, 36)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	wrow.add_child(icon)
+
+	var wlabel := Label.new()
+	wlabel.add_theme_font_size_override("font_size", 18)
+	wlabel.add_theme_color_override("font_color", Color(0.9, 0.9, 0.72))
+	wrow.add_child(wlabel)
+
+	return { "box": box, "tag": tag, "hearts": hearts, "icon": icon, "wlabel": wlabel }
+
+func _render_partner_rows() -> void:
+	if host.partner_list == null:
+		return
+	# Entfernte Slots aufraeumen
+	for s in host.partner_rows.keys():
+		if not host.partner_slots.has(s):
+			var r = host.partner_rows[s]
+			if is_instance_valid(r["box"]):
+				r["box"].queue_free()
+			host.partner_rows.erase(s)
+	var keys = host.partner_slots.keys()
+	keys.sort()
+	for s in keys:
+		var d: Dictionary = host.partner_slots[s]
+		if not host.partner_rows.has(s):
+			host.partner_rows[s] = _make_partner_row(int(s))
+		var r: Dictionary = host.partner_rows[int(s)]
+		var tag: Label = r["tag"]
+		tag.text = "P%d %s%s" % [int(s), str(d["name"]), ("   +%d Schild" % int(d["shield"])) if int(d["shield"]) > 0 else ""]
+		var hearts: HBoxContainer = r["hearts"]
+		while hearts.get_child_count() < int(d["mx"]):
+			var h := TextureRect.new()
+			h.custom_minimum_size = Vector2(24, 24)
+			h.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			h.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			h.texture = TextureManager.get_texture("heart_full")
+			hearts.add_child(h)
+		while hearts.get_child_count() > int(d["mx"]):
+			var last = hearts.get_child(hearts.get_child_count() - 1)
+			hearts.remove_child(last)
+			last.queue_free()
+		for i in range(hearts.get_child_count()):
+			var hh = hearts.get_child(i)
+			if hh:
+				hh.texture = TextureManager.get_texture("heart_full" if i < int(d["hp"]) else "heart_empty")
+		var icon: TextureRect = r["icon"]
+		var w := str(d["weapon"])
+		icon.texture = TextureManager.get_texture("weapon_" + w) if w != "" else null
+		(r["wlabel"] as Label).text = w
+	host.partner_list.visible = not host.partner_slots.is_empty()
+
+func set_challenge_hud(txt: String) -> void:
+	if host.hud == null or not is_instance_valid(host.hud):
+		return
+	if host.chal_hud == null or not is_instance_valid(host.chal_hud):
+		host.chal_hud = Label.new()
+		host.chal_hud.name = "ChallengeHud"
+		host.chal_hud.position = Vector2(40, 150)
+		host.chal_hud.size = Vector2(1100, 48)
+		host.chal_hud.label_settings = host._make_label_settings(28, Color(1.0, 0.86, 0.42), 8)
+		host.chal_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		host.chal_hud.z_index = 30
+		host.chal_hud.process_mode = Node.PROCESS_MODE_ALWAYS
+		host.hud.add_child(host.chal_hud)
+	host.chal_hud.text = "CHALLENGE · " + txt
+	host.chal_hud.visible = true
+	print("[CHAL][HUD] prefix=CHALLENGE text=%s" % txt)
+
+func hide_challenge_hud() -> void:
+	if host.chal_hud != null and is_instance_valid(host.chal_hud):
+		host.chal_hud.visible = false

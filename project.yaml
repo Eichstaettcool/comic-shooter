@@ -1,0 +1,39 @@
+# comic-shooter — Projektkonfiguration (Hermes-nativ)
+# Adaptiert von "Claude Code Game Studios" (rigor / system_overrides / strict),
+# aber ohne Claude-Code-Bindung. Einzige Quelle fuer Prozess-Tiefe.
+schema_version: 1
+
+project:
+  name: comic-shooter
+  goal: hobby            # jam | hobby | sell
+  engine:
+    name: Godot
+    version: "4.7"
+    code_root: project/
+  platform: [windows, android]
+
+# Grund-Prozess-Tiefe: minimal | standard | full
+modes:
+  rigor: standard
+  automation: ask        # ask | guided | autonomous
+
+# Einzelne Systeme haerter pruefen als der Rest (Escape Hatch).
+# Diese Bereiche brauchen IMMER Log-/Mess-Beleg, nie "sieht gut aus".
+system_overrides:
+  netcode: full          # project/scripts/net/mp/*, core/gm/gm_mp_*, player_controller.gd
+  couch: full            # Lobby, Handy-Controller, Host/Client, Spawn
+
+# Welche Nachweis-Art blockiert "fertig"? (block = ohne Beleg kein [x])
+testing:
+  strict:
+    logic: warn
+    integration: block
+    network: block       # Netcode: nur mit Log-Zitat / Messwert / Screenshot
+    visual: warn
+    ui: warn
+
+# Globale Definition of Done
+dod:
+  evidence_required: true      # kein [x] ohne Log-Zeile, Messwert oder Screenshot
+  run_real_game: true          # Abnahme am sichtbaren Spiel, nicht headless
+  honesty_split: [belegt, unbetaetigt]   # Bericht trennt belegt von unbestätigt

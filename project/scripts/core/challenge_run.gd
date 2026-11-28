@@ -49,7 +49,7 @@ const DEFS := [
 		"runden": [8, 12, 16], "gems": [40, 90, 160], "ziel": "runden", "ziel_wert": [8, 12, 16],
 	},
 	{
-		"id": "eisern", "name": "EISERN", "icon": "shield",
+		"id": "eisern", "name": "EISERN", "icon": "anvil",
 		"desc": "Mit 1 Leben die Runden ueberstehen - keine Heilung",
 		"startwaffe": "",
 		"sperren": ["heilung", "herz_pickup", "maxhealth_kauf"],
@@ -72,7 +72,7 @@ const DEFS := [
 		"zeit": [420.0, 360.0, 300.0],
 	},
 	{
-		"id": "ohne_schild", "name": "OHNE SCHILD", "icon": "heart",
+		"id": "ohne_schild", "name": "OHNE SCHILD", "icon": "shield",
 		"desc": "Runden ohne ein Schild-Pickup ueberstehen",
 		"startwaffe": "",
 		"sperren": ["schild_pickup"],
@@ -80,53 +80,83 @@ const DEFS := [
 	},
 	# --- v1.46 (B1): sechs weitere Aufgaben, je drei Stufen ---
 	{
-		"id": "flinte", "name": "FLINTEN-FIEBER", "icon": "revolver",
+		"id": "flinte", "name": "FLINTEN-FIEBER", "icon": "shotgun",
 		"desc": "Nur die Schrotflinte, keine andere Waffe",
 		"startwaffe": "weapon_shotgun",
 		"sperren": ["waffen_pickups", "waffenkarten"],
 		"runden": [8, 12, 16], "gems": [45, 95, 165], "ziel": "runden", "ziel_wert": [8, 12, 16],
 	},
 	{
-		"id": "unberuehrt", "name": "UNBERUEHRT", "icon": "shield",
+		"id": "unberuehrt", "name": "UNBERUEHRT", "icon": "heart_spark",
 		"desc": "Runden ohne einen einzigen Treffer",
 		"startwaffe": "",
 		"sperren": [], "kein_treffer": true,
 		"runden": [5, 8, 11], "gems": [70, 150, 260], "ziel": "runden", "ziel_wert": [5, 8, 11],
 	},
 	{
-		"id": "kopfgeld", "name": "KOPFGELD", "icon": "crown",
+		"id": "kopfgeld", "name": "KOPFGELD", "icon": "target",
 		"desc": "Monster erledigen - ohne Waffen-Pickup, nur die Startwaffe",
 		"startwaffe": "",
 		"sperren": ["waffen_pickups", "waffenkarten"],
 		"runden": [10, 12, 16], "gems": [30, 65, 120], "ziel": "kills", "ziel_wert": [60, 120, 200],
 	},
 	{
-		"id": "goldrausch", "name": "GOLDRAUSCH", "icon": "chest",
+		"id": "goldrausch", "name": "GOLDRAUSCH", "icon": "coins",
 		"desc": "Muenzen sammeln - ohne Heilung und ohne zusaetzliche Herzen",
 		"startwaffe": "",
 		"sperren": ["heilung", "herz_pickup"],
 		"runden": [10, 14, 18], "gems": [40, 90, 160], "ziel": "muenzen", "ziel_wert": [300, 700, 1200],
 	},
 	{
-		"id": "ohne_vorrat", "name": "OHNE VORRAT", "icon": "heart",
+		"id": "ohne_vorrat", "name": "OHNE VORRAT", "icon": "no_potion",
 		"desc": "Runden ohne Trank und ohne Bombe ueberstehen",
 		"startwaffe": "",
 		"sperren": ["verbrauch"],
 		"runden": [8, 12, 16], "gems": [40, 90, 160], "ziel": "runden", "ziel_wert": [8, 12, 16],
 	},
 	{
-		"id": "nahkampf", "name": "NAHKAMPF", "icon": "revolver",
+		"id": "nahkampf", "name": "NAHKAMPF", "icon": "fist",
 		"desc": "Nur die Startpistole, kein Trank, keine Bombe",
 		"startwaffe": "weapon_pistol",
 		"sperren": ["waffen_pickups", "waffenkarten", "verbrauch"],
 		"runden": [8, 12, 16], "gems": [45, 95, 165], "ziel": "runden", "ziel_wert": [8, 12, 16],
 	},
 	{
-		"id": "sparsam", "name": "SPARSAM", "icon": "heart",
+		"id": "sparsam", "name": "SPARSAM", "icon": "wallet",
 		"desc": "Ohne Trank, Bombe und Schild - nur du und die Waffe",
 		"startwaffe": "",
 		"sperren": ["verbrauch", "schild_pickup"],
 		"runden": [6, 10, 14], "gems": [50, 100, 175], "ziel": "runden", "ziel_wert": [6, 10, 14],
+	},
+	# --- v1.63 (G1-G6): drei Aufgaben ab Level 10, NUR HART, Lohn = ein Skin ---
+	{
+		"id": "panzerschild", "name": "PANZERSCHILD", "icon": "armor",
+		"desc": "Ab Level 10, nur HART: Mars und Volt gemischt, 1,6x Monster",
+		"startwaffe": "", "sperren": [],
+		"runden": [10, 10, 10], "gems": [0, 0, 0], "ziel": "bosse", "ziel_wert": [3, 3, 3],
+		"min_level": 10, "stufe_pflicht": "hart",
+		"boss_mix": ["mars", "volt"], "boss_gleichzeitig": 2, "boss_welle": 3,
+		"mob_faktor": 1.60, "skin_reward": "NINJA-PANZERSCHILD",
+	},
+	{
+		"id": "schattenklinge", "name": "SCHATTENKLINGE", "icon": "dagger",
+		"desc": "Ab Level 10, nur HART: Mars und Erde gemischt, 1,6x Monster",
+		"startwaffe": "", "sperren": [],
+		"runden": [10, 10, 10], "gems": [0, 0, 0], "ziel": "bosse", "ziel_wert": [3, 3, 3],
+		"min_level": 10, "stufe_pflicht": "hart",
+		"boss_mix": ["mars", "earth"], "boss_gleichzeitig": 2, "boss_welle": 3,
+		"mob_faktor": 1.60, "skin_reward": "NINJA-SCHATTENKLINGE",
+	},
+	{
+		"id": "sturmpanzer", "name": "STURM-PANZER", "icon": "armor",
+		"desc": "Ab Level 10, nur HART: Volt im Sturm, 1,6x Monster",
+		"startwaffe": "", "sperren": [],
+		"runden": [10, 10, 10], "gems": [0, 0, 0], "ziel": "bosse", "ziel_wert": [3, 3, 3],
+		"min_level": 10, "stufe_pflicht": "hart",
+		# v1.77: JUNGLE STILLGELEGT (Rueckkehr moeglich) - "jungle" aus dem Boss-Mix
+		# genommen, sonst spawnt ein gesperrter Planet Boss-Muster im Runden-Modus.
+		"boss_mix": ["volt"], "boss_gleichzeitig": 2, "boss_welle": 3,
+		"mob_faktor": 1.60, "skin_reward": "NINJA-STURMPANZER",
 	}]
 
 
@@ -181,6 +211,19 @@ func hat(sperre: String) -> bool:
 
 func start(h: Node) -> void:
 	host = h
+	# v1.63 (G2/G5): Mindest-Level und Pflicht-Stufe pruefen, BEVOR irgendetwas
+	# startet. Der Knopf ist gesperrt, der Start bricht mit Grund ab.
+	var d: Dictionary = def_of(id)
+	var min_lvl: int = int(d.get("min_level", 0))
+	var lvl: int = int(host.get("p_level"))
+	if min_lvl > 0 and lvl < min_lvl:
+		print("[CHAL][SPERR] id=%s level=%d grund=min_level ok=false" % [id, lvl])
+		return
+	var pflicht: String = str(d.get("stufe_pflicht", ""))
+	if pflicht != "" and stufe != pflicht:
+		print("[CHAL][STUFE] id=%s erlaubt=[%s] gewaehlt=%s ok=false" % [id, pflicht, stufe])
+		return
+	print("[CHAL][START] id=%s min_level=%d level=%d ok=true stufe=%s" % [id, min_lvl, lvl, stufe])
 	aktiv = true
 	beendet = false
 	start_ms = Time.get_ticks_msec()
@@ -192,6 +235,12 @@ func start(h: Node) -> void:
 	muenzen = 0
 	treffer = 0
 	_apply_rules()
+	if d.has("boss_mix"):
+		print("[CHAL][BOSS] mix=%s gleichzeitig=%d welle=%d" % [
+			str(d["boss_mix"]), int(d.get("boss_gleichzeitig", 1)), int(d.get("boss_welle", 1))])
+	if d.has("mob_faktor"):
+		var anz: int = int(round(float(Rounds.monster_count_for(3, "hart")) * float(d["mob_faktor"])))
+		print("[CHAL][MOBS] runde=3 anzahl=%d faktor=%.2f" % [anz, float(d["mob_faktor"])])
 	print("[CHAL][START] id=%s stufe=%s runden=%d waffe=%s sperren=%s" % [
 		id, stufe, runden_max,
 		(startwaffe.replace("weapon_", "").to_upper() if startwaffe != "" else "frei"), str(sperren)])
@@ -301,7 +350,7 @@ static func desc_for(id2: String, stufe2: String) -> String:
 			return "Drei Bosse legen, ohne ein Schild zu benutzen (%d Runden Zeit)" % r
 		"schnell":
 			var t: float = float((d.get("zeit", [0.0, 0.0, 0.0]) as Array)[i])
-			return "Welle %d in unter %d:%02d Minuten erreichen" % [z, int(t) / 60, int(t) % 60]
+			return Loc.fmt("Welle %d in unter %d:%02d Minuten erreichen", [z, int(t) / 60, int(t) % 60])
 		"ohne_schild":
 			return "%d Runden ohne ein Schild-Pickup ueberstehen" % r
 		"flinte":
@@ -384,6 +433,13 @@ func on_boss_killed() -> void:
 	if str(def_of(id).get("ziel", "")) == "bosse" and boss_gezaehlt >= ziel_wert:
 		_ende(true, "bosse_gelegt")
 	_update_hud()
+
+
+func erlaubt_kisten() -> bool:
+	# v1.69 (B2): Kisten im RUNDEN-Modus nur fuer eine Aufgabe, die Kisten
+	# ZAEHLT. Der alte harte Vergleich auf id == "sammler" zeigte auf eine
+	# Aufgabe, die es nicht mehr gibt - damit war die Ausnahme toter Code.
+	return str(def_of(id).get("ziel", "runden")) == "kisten"
 
 
 func on_chest_opened() -> void:

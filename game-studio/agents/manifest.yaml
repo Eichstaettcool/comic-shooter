@@ -1,0 +1,63 @@
+# agents/manifest.yaml — CCGS-"Agents" = Hermes-Delegations-Routen.
+# Kein Claude Code. Kinder liefern isolierte ARTEFAKTE; Verdrahtung + Abnahme macht
+# der Kopf (siehe SOUL.md §9). Kein Kind schließt einen Couch-/Netcode-Block selbst ab.
+version: 1
+
+prinzip:
+  verdrahtung: kopf            # game_manager/ui_manager/project.yaml/gemeinsame Specs = seriell hier
+  kinder: leaf                 # delegieren nicht weiter
+  abnahme: kopf                # jedes Kind liefert prüfbaren Griff (Pfad/Log/Messwert)
+
+# Parallele Arbeit: jedes Kind in eigenem git-WORKTREE + Branch (kein Kollidieren).
+parallel:
+  tool: game-studio/scripts/worktree.sh
+  pro_kind:
+    branch: "sub/<name>"
+    worktree: "../comic-shooter-wt/<name>"
+    regeln:
+      - "Kind arbeitet NUR im eigenen Worktree; kein Commit auf main."
+      - "Ein Kind = ein Artefakt/Datei-Satz; keine zwei Kinder an derselben Datei."
+      - "Godot: jeder Worktree hat eigenen .godot-Cache -> dort einmal importieren."
+      - "TESTS/Import SERIELL: nur eine Godot-Instanz gleichzeitig (Ports/Anzeige)."
+  merge_durch: kopf
+  verboten:
+    - "Zwei Kinder gleichzeitig an game_manager.gd / ui_manager.gd / project.yaml."
+    - "Kind merged selbst."
+
+rollen:
+  architect:
+    route: deep                 # qwen4-max: Entwürfe, Trade-offs, Merge
+    darf: [Entwurf, Trade-off-Analyse, Merge zweier Konzepte, Root-Cause-Hypothesen]
+    darf_nicht: [selbst committen, netcode "mal schnell" patchen]
+    liefert: [Markdown-Entwurf, konkreter Fix-Plan mit Datei/Zeile]
+  netcode:
+    route: code                 # exakte Vorschrift: Datei, Anker, Zieltext, Testbefehl
+    darf: [Codeändern nach exakter Anweisung, Import-Check, Probe laufen lassen]
+    darf_nicht: [eigene Umbauten ausserhalb der Liste, gleichzeitig mehrere Baustellen]
+    liefert: [geänderte Dateien, Log-Zitat/Probewert]
+  ui:
+    route: ui                   # Godot-Controls/HUD nach Pixel-Maßangabe
+    liefert: [Screenshot, Dateipfad]
+  ux:
+    route: ux                   # Bildschirmaufbau/Labels nach Schema
+    liefert: [Messwerte-Tabelle, Screenshot]
+  visual:
+    route: visual               # Screenshots/Kontaktblätter gegen Prüfliste
+    liefert: [Befund-Tabelle]
+  audio:
+    route: audio                # WAV/Mixer/SFX skripten + messen
+    liefert: [WAV-Pfad, Pegel-Messung]
+  general:
+    route: general              # unabhängiges Konzept/Recherche (nicht Couch-Lobby-Bau)
+    liefert: [Markdown mit Zahlen]
+  qa:
+    route: fast                 # Logs/Messwerte einsammeln, Belege prüfen
+    liefert: [Beleg-Liste belegt/unbestätigt]
+
+# Zuordnung nach Aufgabe:
+routing_hinweise:
+  - "Architektur/unklarer Fehler -> architect (deep) zuerst, dann netcode (code) nach exakter Vorschrift."
+  - "Pixel/Layout -> ui/ux mit Zahlen im Auftrag."
+  - "Screenshots prüfen -> visual."
+  - "Massenarbeit/Zusammenfassen -> fast."
+  - "Blocker ohne Artefakt -> seriell selbst machen, NICHT spawnen (kein Spawn als Alibi)."

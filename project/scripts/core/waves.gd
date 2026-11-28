@@ -1,6 +1,9 @@
 class_name WavesModule
 extends RefCounted
 
+# v1.81: Schalter fuer die lila Kraftfelder (Runde 38). Aus = sie erscheinen nie.
+const KRAFTFELDER_AKTIV := false
+
 # Runde 138: aus ui_manager.gd ausgelagert.
 # Zustand bleibt in der Fassade - jeder Zugriff laeuft ueber `host`.
 #
@@ -52,7 +55,11 @@ func _start_wave() -> void:
 	# Sicherheitsnetz: eine bereits laufende Welle nicht erneut starten
 	if host.wave_active:
 		return
+	# v1.85 (E1): Bilanz der abgelaufenen Welle (Endlos-Muenzen gegen Shop-Preis).
+	if int(host.game_mode) == 0 and int(host.wave) > 0 and host.has_method("_muenz_bilanz"):
+		host.call("_muenz_bilanz")
 	host.wave += 1
+	pool_bericht(host.wave)
 	host.wave_active = true
 	host.in_shop = false
 	host.wave_remaining = 0
@@ -105,8 +112,10 @@ func _start_wave() -> void:
 			wave_druck - Balance.ziel_druck("wellen", st, float(host.wave) * 40.0),
 			float(bal["hp"]), float(bal["spd"])])
 
-	# Runde 38: Kraftfelder ab Welle 7 (alle 3 Wellen) - NICHT auf Boss-Wellen
-	if not wave_boss and int(host.wave) >= 7 and (int(host.wave) % 3 == 0 or int(host.wave) % 10 == 0 or int(host.wave) % 5 == 0):
+	# v1.81 (Nutzerwunsch): Die lila Kraftfelder passen nicht mehr ins Spiel und
+	# werden nicht mehr erzeugt. Das System bleibt im Code, damit man es mit einem
+	# Schalter zurueckholen kann - gespawnt wird nichts mehr.
+	if KRAFTFELDER_AKTIV and not wave_boss and int(host.wave) >= 7 and (int(host.wave) % 3 == 0 or int(host.wave) % 10 == 0 or int(host.wave) % 5 == 0):
 		host._spawn_force_field()
 	host.ui_manager.show_banner("WELLE " + str(host.wave), Color(0.95, 0.85, 0.35))
 	if not host.tip_shown and host.ui_manager.has_method("show_tip"):
@@ -271,11 +280,41 @@ func _pool() -> Array:
 	return pool
 
 
+func _count_fern() -> int:
+	# v1.81 (D7): zaehlt lebende Fernkaempfer fuer die Obergrenze von zwei
+	var n: int = 0
+	if host.monster_container == null:
+		return 0
+	for m in host.monster_container.get_children():
+		if not is_instance_valid(m) or m.is_queued_for_deletion():
+			continue
+		if Balance.ist_fernkaempfer(int(m.get("type"))):
+			n += 1
+	return n
+
+
+func pool_bericht(welle: int) -> void:
+	# v1.81 (D7): Belegzeile fuer die Abnahme
+	if str(host.biome_id) != "volt":
+		return
+	print("[WAVE][POOL] karte=volt band=%d typen=%s fernkaempfer=%d" % [
+		welle / 10, str(_pool()), _count_fern()])
+
+
 func _typ_fuer_rolle(rolle: String) -> int:
 	var kandidaten: Array = Balance.typen_fuer_rolle(rolle, _pool())
 	if kandidaten.is_empty():
 		return host._pick_random_monster_type()
-	return int(kandidaten[randi() % kandidaten.size()])
+	var wahl: int = int(kandidaten[randi() % kandidaten.size()])
+	# v1.81 (D7): Auf der Elektro-Welt hoechstens zwei Fernkaempfer gleichzeitig.
+	if str(host.biome_id) == "volt" and Balance.ist_fernkaempfer(wahl):
+		if _count_fern() >= 2:
+			var nah: Array = Balance.typen_fuer_rolle("hetzer", _pool())
+			if not nah.is_empty():
+				wahl = int(nah[randi() % nah.size()])
+				print("[WAVE][POOL] karte=volt drossel=fernwahl typ=%d fern_aktiv=%d" % [
+					wahl, _count_fern()])
+	return wahl
 
 
 func _count_hetzer() -> int:

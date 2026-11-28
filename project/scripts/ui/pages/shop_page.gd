@@ -412,7 +412,7 @@ func _slot_section() -> Control:
 	sicon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	sv.add_child(sicon)
 	var stitle := Label.new()
-	stitle.text = "NUR GOLD  ·  EINSATZ 1–5.000  ·  TREFFERCHANCE 21 %"
+	stitle.text = Loc.fmt("NUR GOLD  ·  EINSATZ 1–5.000  ·  TREFFERCHANCE 21 %")
 	stitle.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
 	stitle.label_settings = host._make_label_settings(20, Color(1.0, 0.88, 0.50), 5)
 	sv.add_child(stitle)

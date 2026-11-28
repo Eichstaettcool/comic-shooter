@@ -7,10 +7,20 @@ var host: Node = null
 
 
 func spawn_monster_at(position: Vector2, mtype: int = -1, as_mini: bool = false):
+	# v1.78 (B3): Nicht in einem Gebaeude-Innenraum spawnen - sonst steht das
+	# Monster in der Wand und die Welle wird nie fertig.
+	if host.has_method("ort_gesperrt") and bool(host.call("ort_gesperrt", position)):
+		var start: Vector2 = position
+		for i in range(10):
+			position = start + Vector2(randf_range(-260.0, 260.0), randf_range(180.0, 320.0))
+			if not bool(host.call("ort_gesperrt", position)):
+				break
+		print("[ORT][SPAWN] verschoben von=%s nach=%s" % [str(start.round()), str(position.round())])
 	var monster = host.monster_scene.instantiate()
 	monster.position = position
 	monster.connect("monster_killed", Callable(host, "_on_monster_killed"))
-	monster.connect("damage_player", Callable(host, "_on_monster_damage_player"))
+	# v1.89: kein Connect auf "damage_player" mehr - das Signal existiert am
+	# Monster nicht (Error-Spam). Kontaktschaden laeuft direkt ueber take_damage.
 	host.monster_container.add_child(monster)
 	host._monster_cache.append(monster)     # Runde 33
 	monster.call("set_gm", host)

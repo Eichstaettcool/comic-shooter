@@ -1,9 +1,10 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/game_manager.gd" id="1_gm"]
 [ext_resource type="Script" path="res://scripts/map_generator.gd" id="2_mg"]
 [ext_resource type="Script" path="res://scripts/entities/monster/monster_spawner.gd" id="3_ms"]
 [ext_resource type="Script" path="res://scripts/ui/ui_manager.gd" id="4_ui"]
+[ext_resource type="Script" path="res://scripts/systems/licht_rig.gd" id="5_licht"]
 
 [sub_resource type="Environment" id="Environment_1"]
 background_mode = 0
@@ -22,6 +23,9 @@ script = ExtResource("2_mg")
 [node name="ChestContainer" type="Node2D" parent="YSort"]
 
 [node name="ItemContainer" type="Node2D" parent="YSort"]
+
+[node name="LichtRig" type="Node2D" parent="."]
+script = ExtResource("5_licht")
 
 [node name="MonsterSpawner" type="Node2D" parent="."]
 script = ExtResource("3_ms")

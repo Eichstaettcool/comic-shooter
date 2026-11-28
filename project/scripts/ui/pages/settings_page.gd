@@ -28,6 +28,7 @@ var _scroll: ScrollContainer = null
 var _footer: HBoxContainer = null
 var _row_diff: HBoxContainer = null
 var _row_biom: HBoxContainer = null
+var _rolle_btn: Button = null
 
 
 # v1.46 (I1/I2): Aus der Pause gibt es KEINE Schwierigkeits- und Biom-Wahl -
@@ -57,6 +58,35 @@ func apply_origin(origin: String) -> void:
 	print("[SET][LAYOUT] herkunft=%s reihen=%d zurueck_y=%.0f" % [origin, reihen, fy])
 
 
+func _gruppe(titel: String) -> void:
+	# v1.78 (D): Gruppenbanner nach scratch/settings_konzept.md (Stufe S).
+	# Text und Linie in der bestehenden Palette - keine neuen Farben.
+	var sp := VBoxContainer.new()
+	sp.add_theme_constant_override("separation", 2)
+	# Kein Expand: sonst verteilt der VBox den Restplatz auf die Banner und der
+	# ZURUECK-Knopf rutscht aus dem Bild (gemessen: zurueck_y 974 -> 1814).
+	sp.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	var l := Label.new()
+	# v1.78 (D, Befund F11): deutsch setzen und uebersetzen LASSEN. Vorher stand hier
+	# Loc.t(titel) - dadurch war der Text beim Sprachwechsel schon englisch und
+	# apply_tree setzte loc_de auf den englischen Wert (Rueckweg nach DE verloren).
+	l.text = titel
+	# 30/9 statt 22/6: das Zeilenlabel darunter ist 26 px - ein kleinerer Banner
+	# stellt die Hierarchie auf den Kopf (Befund des Pruef-Agenten zu Block D).
+	l.label_settings = host._make_label_settings(30, Color(0.99, 0.80, 0.22), 9)
+	sp.add_child(l)
+	var linie := ColorRect.new()
+	linie.color = Color(0.99, 0.80, 0.22, 0.45)
+	linie.custom_minimum_size = Vector2(0, 4)
+	# Ohne IGNORE ist die Linie ein STOP-Streifen ueber die ganze Breite und
+	# schluckt das Drag-Scrollen der Seite (Befund des Pruef-Agenten, ui_style.gd:319
+	# setzt das bei den anderen Trennlinien genauso).
+	linie.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sp.add_child(linie)
+	_content.add_child(sp)
+	print("[SET][GRUPPE] titel=%s" % titel)
+
+
 func _create_settings_page() -> void:
 	host.settings_page = host._make_page("EINSTELLUNGEN")
 	var box: VBoxContainer = host._page_box(host.settings_page)
@@ -80,6 +110,7 @@ func _create_settings_page() -> void:
 	_content.add_theme_constant_override("separation", ROW_SEP)
 	_scroll.add_child(_content)
 
+	_gruppe("SPRACHE")
 	# --- Sprache ---
 	var lrow := _mkrow("SPRACHE")
 	host.lang_buttons.clear()
@@ -95,6 +126,7 @@ func _create_settings_page() -> void:
 	host.lang_buttons.append(len_btn)
 	print("[LOC][UI] Sprachumschalter gebaut (DEUTSCH / ENGLISH)")
 
+	_gruppe("BILD")
 	# --- Grafik-Stufe ---
 	var qrow := _mkrow("GRAFIK-STUFE")
 	host.quality_buttons.clear()
@@ -110,17 +142,13 @@ func _create_settings_page() -> void:
 	host.quality_info_label.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
 	_content.add_child(host.quality_info_label)
 
-	# --- Schwierigkeit ---
-	var drow := _mkrow("SCHWIERIGKEIT")
-	_row_diff = drow
+	# --- v1.70 (C1): KEINE Schwierigkeits-Wahl mehr in den Einstellungen.
+	# Der Grad wird nur noch auf der Startseite vor dem Run gewaehlt.
+	_row_diff = null
 	host.settings_diff_buttons.clear()
-	for i in range(DIFF_NAMES.size()):
-		var db2 = host._make_pixel_button(str(DIFF_NAMES[i]), Color(0.30, 0.34, 0.44), 26)
-		db2.custom_minimum_size = Vector2(230, 68)
-		db2.pressed.connect(host._on_difficulty_set.bind(i))
-		drow.add_child(db2)
-		host.settings_diff_buttons.append(db2)
+	print("[SET][GRAD] entfernt=true herkunft=settings grund=nur_vor_dem_start")
 
+	_gruppe("SPIEL")
 	# --- Zielhilfe ---
 	var arow := _mkrow("ZIELHILFE  (rastet auf Monster ein)")
 	host.settings_aim_buttons.clear()
@@ -131,6 +159,15 @@ func _create_settings_page() -> void:
 		arow.add_child(ab2)
 		host.settings_aim_buttons.append(ab2)
 
+	# v1.88 (B188-9): Rollen-Schalter. Die Wahl gab es nur beim allerersten
+	# Start (Rollen-Screen), danach nie wieder - jetzt jederzeit umstellbar.
+	var rrow := _mkrow("ROLLE  (Couch-Koop)")
+	_rolle_btn = host._make_pixel_button("ROLLE: SPIELER", Color(0.30, 0.40, 0.34), 26)
+	_rolle_btn.custom_minimum_size = Vector2(460, 68)
+	_rolle_btn.pressed.connect(_on_rolle_pressed)
+	rrow.add_child(_rolle_btn)
+
+	_gruppe("TON")
 	# --- Schalter: FPS / Musik / SFX in EINER Reihe (S2.1) ---
 	var trow := HBoxContainer.new()
 	trow.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -193,16 +230,26 @@ func _create_settings_page() -> void:
 	var frow := HBoxContainer.new()
 	frow.alignment = BoxContainer.ALIGNMENT_CENTER
 	frow.add_child(host.biom_flash_btn)
+	# v1.63 (I5): Bildschirm-Effekte (Shake, Vignette) abschaltbar
+	host.fx_btn = host._make_pixel_button("BILDSCHIRM-EFFEKTE: AN", Color(0.30, 0.34, 0.44), 24)
+	host.fx_btn.custom_minimum_size = Vector2(520, 68)
+	host.fx_btn.pressed.connect(_on_fx_pressed)
+	frow.add_child(host.fx_btn)
 	_content.add_child(frow)
 	_row_biom = frow
 
 	var info = Label.new()
 	info.label_settings = host._make_label_settings(20, Color(0.80, 0.86, 0.86), 5)
-	info.text = "FPS-ANZEIGE: FPS | Draw-Calls | Objekte | ms | Monster | Stufe   ·   NIEDRIG = ohne Shader   ·   HOCH = Soft-Look-Shader"
+	# v1.80 (B1, Nutzerwunsch): Diese Fusszeile erklaerte die Spalten der
+	# FPS-Anzeige und die Shader-Stufen. Sie ist genau der "sinnlose Kommentar",
+	# der verschwinden sollte - ersetzt durch den kurzen Hinweis, den der Nutzer
+	# zugelassen hat. Bleibt als schmale Zeile, damit das Layout nicht springt.
+	info.text = Loc.fmt("soft look shader")
 	info.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
 	info.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_content.add_child(info)
 
+	_gruppe("INFO")
 	# --- v1.48 (D1): INFO-Seite ---
 	var irow := _mkrow("INFO")
 	var ib: Button = host._make_pixel_button("SO FUNKTIONIERT DAS SPIEL   >", Color(0.24, 0.36, 0.52), 26)
@@ -279,12 +326,25 @@ func layout_info() -> Dictionary:
 func refresh_settings_ui() -> void:
 	if host.game_manager == null:
 		return
+	# v1.77 (F): Diese Texte werden NACH dem Sprachdurchlauf neu gesetzt. Das
+	# loc_en_done-Meta von Loc wuerde eine erneute Uebersetzung blockieren - deshalb
+	# hier zuruecksetzen, sonst bleibt "BIOM-ÜBERGANG: AUS" deutsch stehen.
+	for _n in [host.quality_info_label, host.biom_flash_btn, host.fps_btn, host.sound_btn, host.sfx_btn, host.fx_btn, host.music_slider_label]:
+		if _n != null and is_instance_valid(_n) and (_n as Node).has_meta("loc_en_done"):
+			(_n as Node).remove_meta("loc_en_done")
 	var q: int = host.game_manager.get_quality()
 	for i in range(host.quality_buttons.size()):
 		if host.quality_buttons[i] != null:
 			host.quality_buttons[i].modulate = Color(1.45, 1.45, 1.35) if i == q else Color(0.72, 0.74, 0.80)
 	if host.quality_info_label:
-		host.quality_info_label.text = "Aktuell: " + str(host.game_manager.QUALITY_NAMES[q]) + [" — ohne Shader, minimale Details, max 55 Monster", " — ohne Shader, volle Details, max 110 Monster", " — Soft-Look-Shader, max 150 Monster"][q]
+		# v1.77 (F): deutscher Gesamttext (drei feste Varianten) - apply_tree
+		# uebersetzt ihn exakt. Vorher wurde "Aktuell: " per Prefix-Regel ersetzt
+		# und der Rest blieb deutsch ("Current: MITTEL - ohne Shader ...").
+		# v1.80 (B1, Nutzerwunsch): Die Zeile erklaerte, was der Knopf ohnehin sagt
+		# ("ohne Shader, minimale Details, max 55 Monster"). Jetzt nur noch der
+		# Name und bei der hoechsten Stufe der Hinweis, den der Nutzer zugelassen hat.
+		var _zusatz: Array = ["", "", " — soft look shader"]
+		host.quality_info_label.text = str(host.game_manager.QUALITY_NAMES[q]) + str(_zusatz[q])
 	if host.fps_btn:
 		host.fps_btn.text = "FPS-ANZEIGE: " + ("AN" if host.game_manager.debug_fps else "AUS")
 		host.fps_btn.modulate = Color(1.35, 1.35, 1.35) if host.game_manager.debug_fps else Color(0.85, 0.85, 0.9)
@@ -295,6 +355,16 @@ func refresh_settings_ui() -> void:
 		var bf: bool = bool(host.game_manager.get("biome_flash_on"))
 		host.biom_flash_btn.text = "BIOM-ÜBERGANG: " + ("AN" if bf else "AUS")
 		host.biom_flash_btn.modulate = Color(1.3, 1.3, 1.3) if bf else Color(0.85, 0.85, 0.9)
+	if host.fx_btn != null:
+		var fx_an: bool = bool(host.game_manager.get("bildschirm_effekte"))
+		host.fx_btn.text = "BILDSCHIRM-EFFEKTE: " + ("AN" if fx_an else "AUS")
+		host.fx_btn.modulate = Color(1.3, 1.3, 1.3) if fx_an else Color(0.85, 0.85, 0.9)
+	if _rolle_btn != null and is_instance_valid(_rolle_btn):
+		if (_rolle_btn as Node).has_meta("loc_en_done"):
+			(_rolle_btn as Node).remove_meta("loc_en_done")
+		var rb: bool = bool(host.game_manager.get("role_bildschirm"))
+		_rolle_btn.text = "ROLLE: " + ("BILDSCHIRM" if rb else "SPIELER")
+		_rolle_btn.modulate = Color(1.3, 1.3, 1.3) if rb else Color(0.85, 0.85, 0.9)
 	if host.sfx_btn:
 		host.sfx_btn.text = "SOUNDEFFEKTE: " + ("AN" if SoundManager.sfx_on else "AUS")
 		host.sfx_btn.modulate = Color(1.35, 1.35, 1.35) if SoundManager.sfx_on else Color(0.85, 0.85, 0.9)
@@ -303,6 +373,13 @@ func refresh_settings_ui() -> void:
 			host.music_slider.set_value_no_signal(float(SoundManager.music_volume))
 	if host.music_slider_label != null and is_instance_valid(host.music_slider_label):
 		host.music_slider_label.text = "%d %%" % int(SoundManager.music_volume)
+	# v1.78 (D, Befund F13 des Pruef-Agenten): Die Texte oben werden deutsch neu
+	# gesetzt und ihr loc_en_done-Meta geloescht - ohne diesen Aufruf blieben sie bis
+	# zu 350 ms deutsch (naechster Tick in ui_manager), und der Beleg "0 fehlende
+	# Schluessel" galt nur, weil das Test-Harness zusaetzlich uebersetzt.
+	if Loc.lang == "en" and host.settings_page != null and is_instance_valid(host.settings_page):
+		Loc.apply_tree(host.settings_page)
+		print("[SET][LOC] nachrefresh uebersetzt=true sprache=en")
 
 
 func _on_lang_set(code: String) -> void:
@@ -354,6 +431,24 @@ func _on_music_pressed() -> void:
 	SoundManager.set_music_enabled(on)
 	if host.game_manager != null:
 		host.game_manager.call("set_music_setting", on)
+	refresh_settings_ui()
+
+
+func _on_rolle_pressed() -> void:
+	if host.game_manager == null:
+		return
+	var neu: bool = not bool(host.game_manager.get("role_bildschirm"))
+	host.game_manager.call("set_role", neu)
+	refresh_settings_ui()
+
+
+func _on_fx_pressed() -> void:
+	if host.game_manager == null:
+		return
+	var an: bool = not bool(host.game_manager.get("bildschirm_effekte"))
+	host.game_manager.set("bildschirm_effekte", an)
+	host.game_manager.call("_save_profile")
+	print("[RUNDEN][FX] einstellung=%s gespeichert=true" % str(an))
 	refresh_settings_ui()
 
 

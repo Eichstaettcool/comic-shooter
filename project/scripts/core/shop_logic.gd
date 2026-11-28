@@ -50,6 +50,77 @@ func _modus_passt(it: Dictionary, modus_key: String) -> bool:
 	return modi.has(modus_key)
 
 
+# v1.78 (A): Der Shop IM MARS-LAGER ist ein reiner Verbrauchsgüter-Automat.
+# Nutzerentscheidung: dort gibt es NUR Bombe, Frost und Heiltrank - keine Waffen,
+# keine Dauer-Upgrades (Schaden/Tempo/Max-Herz), keine Kisten. Sonst waere der Ort
+# ein zweiter grosser Shop und wuerde die Wirtschaft im Run aushebeln.
+# v1.80 (E1, Nutzerentscheidung): Alle drei Mars-Orte haben ein Terminal, aber
+# mit eigener Ware. Vorher gab es nur einen Automaten in der Sondenstation.
+const MOBIL_WARE := {
+	"sondenstation": ["potion", "bomb", "freeze_plus"],     # Vorraete
+	"rover_wrack":   ["shield", "bomb_stash", "rapid_plus"], # Ausruestung
+	"mars_lager":    ["heal", "heal_plus", "potion"],        # Heilung
+}
+const MOBIL_SHOP_IDS := ["potion", "bomb", "freeze_plus"]   # Rueckfall ohne Ort
+
+
+func ware_von(ort_id: String) -> Array:
+	# v1.80 (E1): Ware des Ortes, Rueckfall auf das alte Vorrats-Angebot
+	if MOBIL_WARE.has(ort_id):
+		return MOBIL_WARE[ort_id]
+	return MOBIL_SHOP_IDS
+
+
+func mobile_offers(ort_id: String = "") -> Array:
+	# Liefert GENAU die drei Verbrauchsgüter, Preise über dieselbe Preisformel
+	# (Mars-Multiplikator 1.9 greift damit automatisch). Reihenfolge fest:
+	# Heiltrank, Bombe, Frost - so steht im HUD immer dasselbe Bild.
+	var out: Array = []
+	var ids: Array = ware_von(ort_id)
+	for i in range(ids.size()):
+		var wid: String = str(ids[i])
+		var basis: Dictionary = {}
+		for it in SHOP_ITEMS:
+			if str(it["id"]) == wid:
+				basis = it
+				break
+		if basis.is_empty():
+			for it2 in SHOP_RARE_ITEMS:
+				if str(it2["id"]) == wid:
+					basis = it2
+					break
+		if basis.is_empty():
+			print("[SHOP][MOBIL][FEHLER] id=%s nicht im Katalog" % wid)
+			continue
+		out.append({
+			"id": wid,
+			"label": str(basis.get("label", wid)),
+			"desc": str(basis.get("desc", "")),
+			"price": shop_price(int(basis.get("price", 10))),
+		})
+	print("[SHOP][MOBIL] angebote=%d ids=%s preise=%s karte=%s" % [
+		out.size(), str(ids),
+		str(out.map(func(e): return "%s:%d" % [str(e["id"]), int(e["price"])])),
+		str(host.active_map)])
+	print("[SHOP][MOBIL][ORT] ort=%s ware=%s" % [ort_id if ort_id != "" else "standard", str(ids)])
+	return out
+
+
+func mobile_offer(id: String, ort_id: String = "") -> Dictionary:
+	for e in mobile_offers(ort_id):
+		if str(e["id"]) == id:
+			return e
+	return {}
+
+
+func ist_mobil_ware(id: String, ort_id: String = "") -> bool:
+	# v1.80 (E1): Waechter - nur die Ware DES ORTES ist kaufbar. Ohne Ort gilt
+	# weiter das alte Vorrats-Angebot (Rueckwaertskompatibilitaet).
+	if ort_id != "":
+		return ware_von(ort_id).has(str(id))
+	return MOBIL_SHOP_IDS.has(str(id))
+
+
 func shop_price(base: int) -> int:
 	# Runde 34: Preise steigen auch mit der Wellennummer
 	# Runde 49c: 0.05 -> 0.085. Die Preise muessen schneller
@@ -83,6 +154,7 @@ func _build_shop_offers() -> Array:
 		var iid: String = str(it["id"])
 		var w: float = 1.0
 		match host.active_map:
+			# v1.77: JUNGLE STILLGELEGT (Rueckkehr moeglich) - Gewichtung bleibt als Daten.
 			"jungle":
 				w = 2.2 if (iid == "heal" or iid == "maxhp") else 0.6
 			"mars":

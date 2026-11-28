@@ -3,63 +3,94 @@ extends TexDraw
 
 
 static func _make_tree() -> ImageTexture:
+	# v1.68 (B1/B2): Kantenglaettung an, 3-Ton-Rampe + Rim-Light.
+	# Blob-Anzahl, -Lagen und -Radien bleiben wie in v1.67.
+	_aa = true
 	var img = _new_img(64, 64)
-	var leaf := Color(0.20, 0.70, 0.20)
-	var leaf_dark := Color(0.12, 0.50, 0.14)
-	var leaf_light := Color(0.45, 0.85, 0.40)
-	var trunk := Color(0.50, 0.30, 0.15)
+	var leaf := Color(0.3, 0.875, 0.3)
+	var leaf_dark := Color(0.188, 0.625, 0.211)
+	var leaf_light := Color(0.567, 1.0, 0.513)
+	var trunk := Color(0.625, 0.395, 0.222)
 	# Schatten
-	_ellipse(img, 32, 58, 18, 4, SHADOW, true)
 	# Stamm
 	_rect(img, 27, 40, 10, 16, OUTLINE)
 	_rect(img, 28, 41, 8, 14, trunk)
-	# Blätter-Busche mit Outline
+	_rect(img, 28, 41, 2, 14, trunk.lightened(0.22))
+	# Blätter-Busche mit 2-px-Kontur
 	for blob in [[22, 30, 11], [42, 30, 11], [32, 22, 14]]:
 		_disc(img, blob[0], blob[1], blob[2] + 2, OUTLINE)
-	_disc(img, 22, 30, 11, leaf_dark)
-	_disc(img, 42, 30, 11, leaf_dark)
-	_disc(img, 32, 22, 14, leaf)
-	# Lichtkante
+	# Ton 1: dunkle Unterseite je Bueschel
+	for blob in [[22, 30, 11], [42, 30, 11], [32, 22, 14]]:
+		_disc(img, blob[0], blob[1] + 2, blob[2], leaf_dark.darkened(0.25))
+	# Ton 2: Mittelton
+	_disc(img, 22, 29, 10, leaf_dark)
+	_disc(img, 42, 29, 10, leaf_dark)
+	_disc(img, 32, 21, 13, leaf)
+	# Ton 3: Rim-Light oben links
 	_disc(img, 28, 16, 6, leaf_light, true)
 	_disc(img, 37, 20, 4, leaf_light, true)
+	# v1.73 (A4): gemalter Schatten NUR mit PAINTED_SHADOW (Beleg Vorher-Stand)
+	if PAINTED_SHADOW:
+		_ellipse(img, 32, 58, 18, 4, SHADOW, true)
+	_aa = false
 	return ImageTexture.create_from_image(img)
 
 
 static func _make_rock() -> ImageTexture:
+	# v1.68 (B1/B2): Kantenglaettung an, 3-Ton-Rampe (dunkle Unterseite,
+	# Mittelton, Rim-Light oben links). Umriss/Radien unveraendert.
+	_aa = true
 	var img = _new_img(48, 48)
-	var gray := Color(0.58, 0.58, 0.60)
-	var gray_dark := Color(0.40, 0.40, 0.44)
-	_ellipse(img, 24, 40, 18, 5, SHADOW, true)
+	var gray := Color(0.727, 0.727, 0.75)
+	var gray_dark := Color(0.504, 0.504, 0.55)
+	# 2-px-Kontur
 	_ellipse(img, 24, 28, 17, 13, OUTLINE)
-	_ellipse(img, 24, 28, 15, 11, gray)
-	_ellipse(img, 19, 23, 6, 4, Color(0.75, 0.75, 0.78), true)
+	# Ton 1: dunkle Unterseite
+	_ellipse(img, 24, 30, 15, 11, gray_dark)
+	# Ton 2: Mittelton
+	_ellipse(img, 24, 27, 13, 9, gray)
+	# Ton 3: Rim-Light oben links
+	_ellipse(img, 20, 24, 5, 3, Color(0.941, 0.941, 0.975), true)
 	# Riss
 	_px(img, 26, 30, gray_dark)
 	_px(img, 27, 32, gray_dark)
 	_px(img, 28, 34, gray_dark)
 	_px(img, 29, 35, gray_dark)
+	# v1.73 (A4): gemalter Schatten NUR mit PAINTED_SHADOW (Beleg Vorher-Stand)
+	if PAINTED_SHADOW:
+		_ellipse(img, 24, 40, 18, 5, SHADOW, true)
+	_aa = false
 	return ImageTexture.create_from_image(img)
 
 
 static func _make_rock_col(base: Color, darker: Color) -> ImageTexture:
+	# v1.68 (B1/B2): _aa an + 3-Ton-Rampe; Umriss/Radien unveraendert.
+	_aa = true
 	var img = _new_img(48, 48)
-	_ellipse(img, 24, 40, 18, 5, SHADOW, true)
+	# 2-px-Kontur
 	_ellipse(img, 24, 28, 17, 13, OUTLINE)
-	_ellipse(img, 24, 28, 15, 11, base)
-	_ellipse(img, 19, 23, 6, 4, base.lightened(0.28), true)
+	# Ton 1: dunkle Unterseite
+	_ellipse(img, 24, 30, 15, 11, darker)
+	# Ton 2: Mittelton
+	_ellipse(img, 24, 27, 13, 9, base)
+	# Ton 3: Rim-Light oben links
+	_ellipse(img, 20, 24, 5, 3, base.lightened(0.34), true)
 	# Riss
 	_px(img, 26, 30, darker)
 	_px(img, 27, 32, darker)
 	_px(img, 28, 34, darker)
 	_px(img, 29, 35, darker)
+	# v1.73 (A4): gemalter Schatten NUR mit PAINTED_SHADOW (Beleg Vorher-Stand)
+	if PAINTED_SHADOW:
+		_ellipse(img, 24, 40, 18, 5, SHADOW, true)
+	_aa = false
 	return ImageTexture.create_from_image(img)
 
 
 static func _make_cactus() -> ImageTexture:
 	var img = _new_img(64, 64)
-	var body := Color(0.30, 0.64, 0.34)
-	var body_dark := Color(0.20, 0.48, 0.26)
-	_ellipse(img, 32, 58, 14, 4, SHADOW, true)
+	var body := Color(0.409, 0.8, 0.455)
+	var body_dark := Color(0.278, 0.6, 0.347)
 	# Hauptkörper
 	_rect(img, 27, 18, 11, 40, OUTLINE)
 	_rect(img, 29, 20, 7, 36, body)
@@ -79,17 +110,19 @@ static func _make_cactus() -> ImageTexture:
 		_px(img, 34, 28 + i * 5, body_dark)
 	# Blüte oben
 	_disc(img, 32, 15, 5, OUTLINE)
-	_disc(img, 32, 15, 3, Color(1.0, 0.45, 0.60))
+	_disc(img, 32, 15, 3, Color(1.0, 0.494, 0.632))
+	# v1.73 (A4): gemalter Schatten NUR mit PAINTED_SHADOW (Beleg Vorher-Stand)
+	if PAINTED_SHADOW:
+		_ellipse(img, 32, 58, 14, 4, SHADOW, true)
 	return ImageTexture.create_from_image(img)
 
 
 static func _make_pine() -> ImageTexture:
 	var img = _new_img(64, 64)
-	var snow := Color(0.94, 0.97, 1.0)
-	var green := Color(0.16, 0.44, 0.36)
-	var green_light := Color(0.30, 0.62, 0.50)
-	var trunk := Color(0.36, 0.24, 0.16)
-	_ellipse(img, 32, 58, 15, 4, SHADOW, true)
+	var snow := Color(0.945, 0.972, 1.0)
+	var green := Color(0.228, 0.55, 0.458)
+	var green_light := Color(0.407, 0.775, 0.637)
+	var trunk := Color(0.45, 0.312, 0.22)
 	_rect(img, 29, 46, 7, 12, OUTLINE)
 	_rect(img, 30, 47, 5, 10, trunk)
 	# Nadel-Ebenen (nach oben schmaler)
@@ -103,14 +136,16 @@ static func _make_pine() -> ImageTexture:
 	# Schneehaube
 	_rect(img, 28, 6, 8, 6, snow)
 	_disc(img, 32, 6, 4, snow)
+	# v1.73 (A4): gemalter Schatten NUR mit PAINTED_SHADOW (Beleg Vorher-Stand)
+	if PAINTED_SHADOW:
+		_ellipse(img, 32, 58, 15, 4, SHADOW, true)
 	return ImageTexture.create_from_image(img)
 
 
 static func _make_dead_tree() -> ImageTexture:
 	var img = _new_img(64, 64)
-	var wood := Color(0.42, 0.32, 0.26)
-	var wood_light := Color(0.56, 0.44, 0.36)
-	_ellipse(img, 32, 58, 14, 4, SHADOW, true)
+	var wood := Color(0.525, 0.41, 0.341)
+	var wood_light := Color(0.7, 0.562, 0.47)
 	_rect(img, 28, 26, 9, 32, OUTLINE)
 	_rect(img, 29, 27, 6, 30, wood)
 	# kahle Äste
@@ -123,20 +158,39 @@ static func _make_dead_tree() -> ImageTexture:
 	_rect(img, 39, 10, 5, 14, OUTLINE)
 	_rect(img, 40, 11, 3, 12, wood_light)
 	# Glut-Augen (Lava-Biom)
-	_disc(img, 30, 34, 2, Color(1.0, 0.45, 0.15))
-	_disc(img, 36, 34, 2, Color(1.0, 0.45, 0.15))
+	_disc(img, 30, 34, 2, Color(1.0, 0.494, 0.218))
+	_disc(img, 36, 34, 2, Color(1.0, 0.494, 0.218))
+	# v1.73 (A4): gemalter Schatten NUR mit PAINTED_SHADOW (Beleg Vorher-Stand)
+	if PAINTED_SHADOW:
+		_ellipse(img, 32, 58, 14, 4, SHADOW, true)
 	return ImageTexture.create_from_image(img)
 
 
 static func _make_boulder(body: Color, hl: Color, size: int) -> ImageTexture:
+	# v1.68 (B1/B2): _aa an, dunkle Unterseite je Blob, Rim-Light bleibt.
+	# Blob-Anzahl, -Lagen und -Radien unveraendert.
+	_aa = true
 	var img = _new_img(size, size)
 	var c := float(size) / 2.0
-	_ellipse(img, int(c), int(c + c * 0.52), int(c * 0.86), int(c * 0.22), SHADOW, true)
+	var body_d: Color = body.darkened(0.30)
 	_outlined_disc(img, int(c - c * 0.26), int(c - c * 0.02), int(c * 0.44), body, 3)
 	_outlined_disc(img, int(c + c * 0.30), int(c + c * 0.06), int(c * 0.38), body, 3)
 	_outlined_disc(img, int(c + c * 0.04), int(c - c * 0.34), int(c * 0.34), body, 3)
+	# Ton 1: dunkle Unterseite (bleibt innerhalb der 3-px-Kontur)
+	_disc(img, int(c - c * 0.26), int(c - c * 0.02 + (c * 0.26)), int(c * 0.27), body_d)
+	_disc(img, int(c + c * 0.30), int(c + c * 0.06 + (c * 0.22)), int(c * 0.24), body_d)
+	_disc(img, int(c + c * 0.04), int(c - c * 0.34 + (c * 0.20)), int(c * 0.21), body_d)
+	# Ton 2: Mittelton leicht nach oben
+	_disc(img, int(c - c * 0.26), int(c - c * 0.05), int(c * 0.35), body)
+	_disc(img, int(c + c * 0.30), int(c + c * 0.02), int(c * 0.30), body)
+	_disc(img, int(c + c * 0.04), int(c - c * 0.38), int(c * 0.26), body)
+	# Ton 3: Rim-Light oben links
 	_disc(img, int(c - c * 0.24), int(c - c * 0.22), int(c * 0.20), hl)
 	_disc(img, int(c + c * 0.32), int(c - c * 0.08), int(c * 0.15), hl)
+	# v1.73 (A4): gemalter Schatten NUR mit PAINTED_SHADOW (Beleg Vorher-Stand)
+	if PAINTED_SHADOW:
+		_ellipse(img, int(c), int(c + c * 0.52), int(c * 0.86), int(c * 0.22), SHADOW, true)
+	_aa = false
 	return ImageTexture.create_from_image(img)
 
 
@@ -152,19 +206,33 @@ static func _make_crater(size: int) -> ImageTexture:
 
 static func _make_jungle_tree(size: int) -> ImageTexture:
 	# Bugfix: Krone lag vorher teilweise ausserhalb des Bildes (oben abgeschnitten)
+	# v1.68 (B1/B3): _aa an, 3-Ton-Rampe + Rim-Light; Bueschel-Lagen wie v1.67.
+	_aa = true
 	var img = _new_img(size, size)
 	var c := float(size) / 2.0
 	var trunk := Color(0.44, 0.31, 0.19)
 	var leaf1 := Color(0.14, 0.44, 0.21)
 	var leaf2 := Color(0.24, 0.62, 0.30)
-	_ellipse(img, int(c), int(size - c * 0.18), int(c * 0.72), int(c * 0.13), SHADOW, true)
 	_rect(img, int(c - c * 0.12), int(c * 0.46), int(c * 0.24), int(c * 0.60), OUTLINE)
 	_rect(img, int(c - c * 0.08), int(c * 0.48), int(c * 0.16), int(c * 0.58), trunk)
+	_rect(img, int(c - c * 0.08), int(c * 0.48), int(c * 0.05), int(c * 0.58), trunk.lightened(0.22))
 	# drei Bueschel, alle mit Rand innerhalb der Leinwand
-	_outlined_disc(img, int(c - c * 0.40), int(c * 0.58), int(c * 0.28), leaf1, 3)
-	_outlined_disc(img, int(c + c * 0.42), int(c * 0.56), int(c * 0.26), leaf1, 3)
-	_outlined_disc(img, int(c), int(c * 0.36), int(c * 0.30), leaf2, 3)
-	_outlined_disc(img, int(c - c * 0.16), int(c * 0.70), int(c * 0.22), leaf2, 2)
+	# Ton 1: dunkle Kontur + dunkle Unterseite
+	_outlined_disc(img, int(c - c * 0.40), int(c * 0.58), int(c * 0.28), leaf1.darkened(0.26), 3)
+	_outlined_disc(img, int(c + c * 0.42), int(c * 0.56), int(c * 0.26), leaf1.darkened(0.26), 3)
+	_outlined_disc(img, int(c), int(c * 0.36), int(c * 0.30), leaf2.darkened(0.26), 3)
+	_outlined_disc(img, int(c - c * 0.16), int(c * 0.70), int(c * 0.22), leaf2.darkened(0.26), 2)
+	# Ton 2: Mittelton 1 px nach oben, 2 px kleiner -> Kontur oben bleibt voll
+	_disc(img, int(c - c * 0.40), int(c * 0.58) - 1, int(c * 0.28) - 2, leaf1)
+	_disc(img, int(c + c * 0.42), int(c * 0.56) - 1, int(c * 0.26) - 2, leaf1)
+	_disc(img, int(c), int(c * 0.36) - 1, int(c * 0.30) - 2, leaf2)
+	_disc(img, int(c - c * 0.16), int(c * 0.70) - 1, int(c * 0.22) - 1, leaf2)
+	# Ton 3: Rim-Light oben links auf der Hauptkrone
+	_disc(img, int(c - c * 0.12), int(c * 0.26), int(c * 0.11), leaf2.lightened(0.34))
+	# v1.73 (A4): gemalter Schatten NUR mit PAINTED_SHADOW (Beleg Vorher-Stand)
+	if PAINTED_SHADOW:
+		_ellipse(img, int(c), int(size - c * 0.18), int(c * 0.72), int(c * 0.13), SHADOW, true)
+	_aa = false
 	return ImageTexture.create_from_image(img)
 
 
@@ -174,7 +242,6 @@ static func _make_bamboo_alt(size: int) -> ImageTexture:
 	var dark := Color(0.40, 0.58, 0.20)
 	var leaf := Color(0.26, 0.68, 0.32)
 	var c := float(size) / 2.0
-	_ellipse(img, int(c), size - 6, int(c * 0.62), 5, SHADOW, true)
 	for i in range(5):
 		var x := int(c + (float(i) - 2.0) * c * 0.30)
 		var h := int(c * (1.44 + 0.13 * float(i % 3)))
@@ -184,6 +251,9 @@ static func _make_bamboo_alt(size: int) -> ImageTexture:
 			_rect(img, x - 4, size - int(float(h) * float(k) / 5.0), 9, 2, dark)
 		_tri(img, Vector2(x - 3, size - h - 3), Vector2(x - 18, size - h - 10), Vector2(x - 3, size - h + 4), leaf)
 		_tri(img, Vector2(x + 4, size - h - 3), Vector2(x + 19, size - h - 12), Vector2(x + 4, size - h + 2), leaf)
+	# v1.73 (A4): gemalter Schatten NUR mit PAINTED_SHADOW (Beleg Vorher-Stand)
+	if PAINTED_SHADOW:
+		_ellipse(img, int(c), size - 6, int(c * 0.62), 5, SHADOW, true)
 	return ImageTexture.create_from_image(img)
 
 
@@ -218,26 +288,41 @@ static func _make_mushroom(size: int) -> ImageTexture:
 
 static func _make_bush_dot() -> ImageTexture:
 	# Runde 25: echter Busch (drei ueberlappende gruene Kugeln mit Kontur)
+	# v1.68 (B1/B2): _aa an, 3-Ton-Rampe + Rim-Light. Kugel-Lagen/-Radien wie v1.67.
+	_aa = true
 	var img = _new_img(64, 64)
 	var c := float(32)
-	_ellipse(img, 32, 58, 20, 5, SHADOW, true)
-	_outlined_disc(img, int(c - c * 0.30), int(44.0), 15, Color(0.18, 0.44, 0.19), 3)
-	_outlined_disc(img, int(c + c * 0.30), int(42.0), 15, Color(0.18, 0.44, 0.19), 3)
-	_outlined_disc(img, 32, 32, 18, Color(0.22, 0.52, 0.23), 3)
-	_disc(img, 28, 26, 8, Color(0.34, 0.64, 0.28))
-	_disc(img, 40, 30, 6, Color(0.30, 0.60, 0.26))
+	var side := Color(0.251, 0.55, 0.262)
+	var mid := Color(0.305, 0.65, 0.316)
+	# Ton 1: 3-px-Kontur + dunkle Fuellung
+	_outlined_disc(img, int(c - c * 0.30), int(44.0), 15, side.darkened(0.30), 3)
+	_outlined_disc(img, int(c + c * 0.30), int(42.0), 15, side.darkened(0.30), 3)
+	_outlined_disc(img, 32, 32, 18, mid.darkened(0.30), 3)
+	# Ton 2: Mittelton 1 px nach oben, 2 px kleiner -> Kontur oben bleibt voll
+	_disc(img, int(c - c * 0.30), 41, 13, side)
+	_disc(img, int(c + c * 0.30), 39, 13, side)
+	_disc(img, 32, 31, 16, mid)
+	# Ton 3: Rim-Light oben links
+	_disc(img, 28, 26, 8, Color(0.455, 0.8, 0.386))
+	_disc(img, 40, 30, 6, Color(0.405, 0.75, 0.359))
+	# v1.73 (A4): gemalter Schatten NUR mit PAINTED_SHADOW (Beleg Vorher-Stand)
+	if PAINTED_SHADOW:
+		_ellipse(img, 32, 58, 20, 5, SHADOW, true)
+	_aa = false
 	return ImageTexture.create_from_image(img)
 
 
 static func _make_bush_prop(size: int, variant: int = 0) -> ImageTexture:
+	# v1.68 (B1/B2): _aa an - Rampe (Kontur/dunkel/Mittelton/Rim) ist bereits da.
 	# Runde 64: Busch im Stil der Baeume - schwarze Kontur, dunkle Unterseite,
 	# Hauptfarbe, Lichtkante oben links. Die geladenen busch_*.png hatten
 	# keine Kontur und wirkten wie Flammen.
 	var img = _new_img(size, size)
 	var f := float(size)
-	var leaf := Color(0.20, 0.70, 0.20)
-	var leaf_dark := Color(0.12, 0.50, 0.14)
-	var leaf_light := Color(0.45, 0.85, 0.40)
+	_aa = true
+	var leaf := Color(0.3, 0.875, 0.3)
+	var leaf_dark := Color(0.188, 0.625, 0.211)
+	var leaf_light := Color(0.567, 1.0, 0.513)
 	var blobs: Array
 	match variant % 4:
 		0:
@@ -257,6 +342,7 @@ static func _make_bush_prop(size: int, variant: int = 0) -> ImageTexture:
 	for b in blobs:
 		_disc(img, float(b[0]) * f - float(b[2]) * f * 0.22, float(b[1]) * f - float(b[2]) * f * 0.26,
 			float(b[2]) * f * 0.32, leaf_light, true)
+	_aa = false
 	return ImageTexture.create_from_image(img)
 
 
@@ -288,34 +374,44 @@ static func _make_bridge() -> ImageTexture:
 
 
 static func _make_palm() -> ImageTexture:
+	# v1.68 (Runde "Palmen sehen nicht nach Palmen aus"): neu gezeichnet nach der
+	# Referenz assets/props/jungle_palm.png - geschlossene Krone statt vier
+	# flacher Blattlappen. Baukasten identisch mit _make_jpalm (_palm_body).
+	_aa = true
 	var img = _new_img(64, 64)
-	var trunk := Color(0.50, 0.36, 0.20)
-	var leaf := Color(0.20, 0.62, 0.26)
-	_ellipse(img, 32, 56, 16, 5, SHADOW, true)
-	_rect(img, 28, 22, 8, 34, OUTLINE)
-	_rect(img, 30, 24, 4, 32, trunk)
-	for i in range(5):
-		var a := -PI * 0.9 + PI * 0.8 * (float(i) / 4.0)
-		var c := Vector2(32, 22) + Vector2(cos(a) * 15.0, sin(a) * 12.0)
-		_ellipse(img, int(c.x), int(c.y), 9, 5, leaf)
-	_outlined_disc(img, 30, 22, 4, Color(0.85, 0.65, 0.20), 1)
+	GenWorldB._palm_body(img, 64.0)
+	# v1.73 (A4): gemalter Schatten NUR mit PAINTED_SHADOW (Beleg Vorher-Stand)
+	if PAINTED_SHADOW:
+		_ellipse(img, 32, 61, 20, 3, SHADOW, true)
+	_aa = false
 	return ImageTexture.create_from_image(img)
 
 
 static func _make_big_flower() -> ImageTexture:
+	# v1.68 (B1/B2): _aa an + 3-Ton-Rampe je Blatt (dunkle Unterseite, Mittelton,
+	# Rim oben links). Blueten-Zahl und -Lage unveraendert.
+	_aa = true
 	var img = _new_img(64, 64)
-	var petal := Color(0.95, 0.36, 0.66)
-	var core := Color(1.0, 0.86, 0.26)
-	var stem := Color(0.20, 0.50, 0.22)
-	_ellipse(img, 32, 57, 14, 4, SHADOW, true)
+	var petal := Color(1.0, 0.429, 0.719)
+	var core := Color(1.0, 0.871, 0.319)
+	var stem := Color(0.28, 0.625, 0.303)
 	_rect(img, 30, 34, 5, 22, OUTLINE)
 	_rect(img, 31, 36, 3, 20, stem)
 	for i in range(6):
 		var a := TAU * float(i) / 6.0
 		var c := Vector2(32, 26) + Vector2(cos(a), sin(a)) * 13.0
-		_outlined_disc(img, int(c.x), int(c.y), 8, petal, 2)
+		# Ton 1: 2-px-Kontur + dunkle Unterseite
+		_outlined_disc(img, int(c.x), int(c.y), 8, petal.darkened(0.30), 2)
+		# Ton 2: Mittelton
+		_disc(img, int(c.x), int(c.y) - 1, 6, petal)
+		# Ton 3: Rim-Light oben links
+		_disc(img, int(c.x) - 2, int(c.y) - 2, 3, petal.lightened(0.24))
 	_outlined_disc(img, 32, 26, 10, core, 3)
-	_outlined_disc(img, 32, 26, 5, Color(0.55, 0.18, 0.35), 2)
+	_outlined_disc(img, 32, 26, 5, Color(0.688, 0.262, 0.458), 2)
+	# v1.73 (A4): gemalter Schatten NUR mit PAINTED_SHADOW (Beleg Vorher-Stand)
+	if PAINTED_SHADOW:
+		_ellipse(img, 32, 57, 14, 4, SHADOW, true)
+	_aa = false
 	return ImageTexture.create_from_image(img)
 
 
@@ -371,9 +467,9 @@ static func _make_jleafpile(size: int) -> ImageTexture:
 
 static func _leaf_cluster(img, cx: float, cy: float, r: float) -> void:
 	# Busch in 3 Toenen: dunkle Kontur, Mittelton, Highlight oben-links
-	_outlined_disc(img, int(cx), int(cy), int(r), JT_LEAF_D, 3)
-	_disc(img, int(cx), int(cy), int(r * 0.88), JT_LEAF)
-	_disc(img, int(cx - r * 0.26), int(cy - r * 0.30), int(r * 0.44), JT_LEAF_L)
+	_outlined_disc(img, int(cx), int(cy), int(r), Color(0.157, 0.388, 0.204), 3)
+	_disc(img, int(cx), int(cy), int(r * 0.88), Color(0.282, 0.65, 0.328))
+	_disc(img, int(cx - r * 0.26), int(cy - r * 0.30), int(r * 0.44), Color(0.507, 0.875, 0.415))
 
 
 static func _trunk(img, cx: float, top: float, bot: float, w: float) -> void:
@@ -395,18 +491,20 @@ static func _make_jmushroom(size: int, cap: Color) -> ImageTexture:
 	# wirkte der Pilz wie ein kleiner brauner Klecks.
 	var img = _new_img(size, size)
 	var c := float(size) / 2.0
-	_ellipse(img, int(c), int(size - c * 0.05), int(c * 0.56), int(c * 0.10), SHADOW, true)
 	_rect(img, int(c - c * 0.16 - 2), int(c * 0.82), int(c * 0.32 + 4), int(c * 0.66), OUTLINE)
-	_rect(img, int(c - c * 0.16), int(c * 0.84), int(c * 0.32), int(c * 0.62), Color(0.94, 0.90, 0.82))
-	_rect(img, int(c - c * 0.16), int(c * 0.84), int(c * 0.10), int(c * 0.62), Color(0.80, 0.75, 0.66))
+	_rect(img, int(c - c * 0.16), int(c * 0.84), int(c * 0.32), int(c * 0.62), Color(1.0, 0.961, 0.883))
+	_rect(img, int(c - c * 0.16), int(c * 0.84), int(c * 0.10), int(c * 0.62), Color(1.0, 0.942, 0.839))
 	_ellipse(img, int(c), int(c * 0.88), int(c * 0.74), int(c * 0.50), OUTLINE, true)
 	_ellipse(img, int(c), int(c * 0.84), int(c * 0.68), int(c * 0.44), cap, true)
-	_ellipse(img, int(c), int(c * 1.16), int(c * 0.60), int(c * 0.10), Color(0.86, 0.80, 0.68))
+	_ellipse(img, int(c), int(c * 1.16), int(c * 0.60), int(c * 0.10), Color(1.0, 0.936, 0.807))
 	_disc(img, int(c - c * 0.30), int(c * 0.56), int(c * 0.14), Color(1, 1, 1, 0.35))
 	_disc(img, int(c - c * 0.24), int(c * 0.72), int(c * 0.10), Color(1, 1, 1, 0.9))
 	_disc(img, int(c + c * 0.22), int(c * 0.80), int(c * 0.08), Color(1, 1, 1, 0.85))
 	_disc(img, int(c + c * 0.02), int(c * 0.62), int(c * 0.07), Color(1, 1, 1, 0.7))
 	print("[JUNGLE][TEX] jmushroom neu gezeichnet (%dpx)" % size)
+	# v1.73 (A4): gemalter Schatten NUR mit PAINTED_SHADOW (Beleg Vorher-Stand)
+	if PAINTED_SHADOW:
+		_ellipse(img, int(c), int(size - c * 0.05), int(c * 0.56), int(c * 0.10), SHADOW, true)
 	return ImageTexture.create_from_image(img)
 
 
@@ -415,7 +513,6 @@ static func _make_jcrystal(size: int) -> ImageTexture:
 	var c := float(size) / 2.0
 	var gem := Color(0.40, 0.80, 0.98)
 	var gem_d := Color(0.22, 0.55, 0.85)
-	_ellipse(img, int(c), int(size - c * 0.05), int(c * 0.62), int(c * 0.12), SHADOW, true)
 	# drei Kristalle
 	_tri(img, Vector2(c - c * 0.42, size - c * 0.12), Vector2(c - c * 0.28, c * 0.42), Vector2(c - c * 0.12, size - c * 0.12), OUTLINE)
 	_tri(img, Vector2(c - c * 0.38, size - c * 0.16), Vector2(c - c * 0.28, c * 0.48), Vector2(c - c * 0.17, size - c * 0.16), gem_d)
@@ -423,23 +520,36 @@ static func _make_jcrystal(size: int) -> ImageTexture:
 	_tri(img, Vector2(c - c * 0.05, size - c * 0.15), Vector2(c + c * 0.06, c * 0.24), Vector2(c + c * 0.19, size - c * 0.15), gem)
 	_tri(img, Vector2(c + c * 0.28, size - c * 0.14), Vector2(c + c * 0.42, c * 0.52), Vector2(c + c * 0.56, size - c * 0.14), OUTLINE)
 	_tri(img, Vector2(c + c * 0.32, size - c * 0.18), Vector2(c + c * 0.42, c * 0.58), Vector2(c + c * 0.52, size - c * 0.18), gem_d)
+	# v1.73 (A4): gemalter Schatten NUR mit PAINTED_SHADOW (Beleg Vorher-Stand)
+	if PAINTED_SHADOW:
+		_ellipse(img, int(c), int(size - c * 0.05), int(c * 0.62), int(c * 0.12), SHADOW, true)
 	return ImageTexture.create_from_image(img)
 
 
 static func _make_jrock(size: int) -> ImageTexture:
 	# Runde 56: facettierter Fels statt glatter grauer Kiesel
+	# v1.68 (B1/B2): _aa an, dunkles Felsbett + Rim-Light; Facetten unveraendert.
+	_aa = true
 	var img = _new_img(size, size)
 	var f := float(size)
-	var base := Color(0.48, 0.52, 0.50)
-	var light := Color(0.64, 0.68, 0.63)
-	var dark := Color(0.33, 0.37, 0.37)
-	_ellipse(img, int(f * 0.50), int(f * 0.86), int(f * 0.44), int(f * 0.11), SHADOW, true)
+	var base := Color(0.604, 0.65, 0.627)
+	var light := Color(0.804, 0.85, 0.792)
+	var dark := Color(0.417, 0.463, 0.463)
 	_outlined_ellipse(img, int(f * 0.50), int(f * 0.62), int(f * 0.38), int(f * 0.28), base, 3)
+	# Ton 1: dunkles Felsbett unten (bleibt innerhalb der Kontur)
+	_ellipse(img, int(f * 0.50), int(f * 0.70), int(f * 0.34), int(f * 0.18), dark, true)
+	# Ton 2: Facetten (hell / Mittel / dunkel)
 	_tri(img, Vector2(f * 0.54, f * 0.36), Vector2(f * 0.80, f * 0.60), Vector2(f * 0.46, f * 0.58), light)
-	_tri(img, Vector2(f * 0.54, f * 0.36), Vector2(f * 0.46, f * 0.58), Vector2(f * 0.30, f * 0.44), Color(0.55, 0.59, 0.56))
+	_tri(img, Vector2(f * 0.54, f * 0.36), Vector2(f * 0.46, f * 0.58), Vector2(f * 0.30, f * 0.44), Color(0.692, 0.737, 0.703))
 	_tri(img, Vector2(f * 0.26, f * 0.66), Vector2(f * 0.44, f * 0.82), Vector2(f * 0.30, f * 0.82), dark)
-	_disc(img, int(f * 0.64), int(f * 0.78), int(f * 0.11), Color(0.30, 0.50, 0.27))
-	_disc(img, int(f * 0.72), int(f * 0.73), int(f * 0.06), Color(0.36, 0.58, 0.30))
+	# Ton 3: Rim-Light oben links
+	_ellipse(img, int(f * 0.36), int(f * 0.46), int(f * 0.12), int(f * 0.05), Color(0.957, 1.0, 0.936), true)
+	_disc(img, int(f * 0.64), int(f * 0.78), int(f * 0.11), Color(0.395, 0.625, 0.36))
+	_disc(img, int(f * 0.72), int(f * 0.73), int(f * 0.06), Color(0.472, 0.725, 0.403))
+	# v1.73 (A4): gemalter Schatten NUR mit PAINTED_SHADOW (Beleg Vorher-Stand)
+	if PAINTED_SHADOW:
+		_ellipse(img, int(f * 0.50), int(f * 0.86), int(f * 0.44), int(f * 0.11), SHADOW, true)
+	_aa = false
 	print("[JUNGLE][TEX] jrock neu gezeichnet (%dpx, facettiert)" % size)
 	return ImageTexture.create_from_image(img)
 
@@ -447,77 +557,84 @@ static func _make_jrock(size: int) -> ImageTexture:
 static func _make_volt_pylon() -> ImageTexture:
 	# Teslaspule: Sockel + Wickelringe + leuchtende Kugel
 	var img = _new_img(96, 128)
-	var steel := Color(0.42, 0.46, 0.56)
-	var steel_d := Color(0.22, 0.25, 0.34)
-	var glow := Color(1.0, 0.88, 0.30)
-	_ellipse(img, 48, 120, 34, 10, SHADOW, true)
+	var steel := Color(0.539, 0.585, 0.7)
+	var steel_d := Color(0.287, 0.322, 0.425)
+	var glow := Color(1.0, 0.89, 0.356)
 	_outlined_ellipse(img, 48, 108, 30, 18, steel_d, 4)
 	_rect(img, 40, 44, 16, 70, OUTLINE)
 	_rect(img, 42, 46, 12, 66, steel)
 	for i in range(4):
 		_outlined_ellipse(img, 48, 96 - i * 16, 20 - i * 2, 7, steel_d, 3)
 	_outlined_disc(img, 48, 30, 15, glow, 4)
-	_disc(img, 48, 30, 7, Color(1, 1, 0.85))
-	_tri(img, Vector2(44.0, 40.0), Vector2(52.0, 20.0), Vector2(56.0, 42.0), Color(1.0, 0.92, 0.5, 0.7))
+	_disc(img, 48, 30, 7, Color(1.0, 1.0, 0.862))
+	_tri(img, Vector2(44.0, 40.0), Vector2(52.0, 20.0), Vector2(56.0, 42.0), Color(1.0, 0.926, 0.54, 0.7))
+	# v1.73 (A4): gemalter Schatten NUR mit PAINTED_SHADOW (Beleg Vorher-Stand)
+	if PAINTED_SHADOW:
+		_ellipse(img, 48, 120, 34, 10, SHADOW, true)
 	return ImageTexture.create_from_image(img)
 
 
 static func _make_volt_capacitor() -> ImageTexture:
 	# Energieblock mit Blitz-Symbol
 	var img = _new_img(80, 80)
-	var steel := Color(0.46, 0.52, 0.64)
-	var steel_d := Color(0.24, 0.28, 0.38)
-	var glow := Color(1.0, 0.85, 0.25)
-	_ellipse(img, 40, 72, 26, 8, SHADOW, true)
+	var steel := Color(0.593, 0.662, 0.8)
+	var steel_d := Color(0.314, 0.36, 0.475)
+	var glow := Color(1.0, 0.862, 0.31)
 	_outlined_ellipse(img, 40, 40, 26, 30, steel, 4)
 	_outlined_ellipse(img, 40, 40, 16, 18, steel_d, 3)
 	_tri(img, Vector2(44.0, 20.0), Vector2(26.0, 44.0), Vector2(40.0, 44.0), glow)
 	_tri(img, Vector2(40.0, 44.0), Vector2(58.0, 44.0), Vector2(44.0, 64.0), glow)
-	_tri(img, Vector2(42.0, 26.0), Vector2(33.0, 42.0), Vector2(40.0, 42.0), Color(1, 1, 0.8))
-	_tri(img, Vector2(42.0, 46.0), Vector2(51.0, 46.0), Vector2(43.0, 58.0), Color(1, 1, 0.8))
+	_tri(img, Vector2(42.0, 26.0), Vector2(33.0, 42.0), Vector2(40.0, 42.0), Color(1.0, 1.0, 0.816))
+	_tri(img, Vector2(42.0, 46.0), Vector2(51.0, 46.0), Vector2(43.0, 58.0), Color(1.0, 1.0, 0.816))
+	# v1.73 (A4): gemalter Schatten NUR mit PAINTED_SHADOW (Beleg Vorher-Stand)
+	if PAINTED_SHADOW:
+		_ellipse(img, 40, 72, 26, 8, SHADOW, true)
 	return ImageTexture.create_from_image(img)
 
 
 static func _make_volt_spool() -> ImageTexture:
 	# Kabeltrommel
 	var img = _new_img(88, 88)
-	var steel := Color(0.38, 0.42, 0.52)
-	var steel_d := Color(0.20, 0.23, 0.30)
-	var wire := Color(0.95, 0.78, 0.20)
-	_ellipse(img, 44, 78, 32, 9, SHADOW, true)
+	var steel := Color(0.489, 0.535, 0.65)
+	var steel_d := Color(0.26, 0.294, 0.375)
+	var wire := Color(1.0, 0.835, 0.274)
 	_outlined_disc(img, 44, 44, 34, steel_d, 4)
 	_outlined_disc(img, 44, 44, 22, wire, 4)
 	_outlined_disc(img, 44, 44, 10, steel, 3)
 	for i in range(6):
 		var a: float = float(i) * TAU / 6.0
 		_rect(img, 44 + int(cos(a) * 18.0) - 2, 44 + int(sin(a) * 18.0) - 2, 5, 5, steel_d)
+	# v1.73 (A4): gemalter Schatten NUR mit PAINTED_SHADOW (Beleg Vorher-Stand)
+	if PAINTED_SHADOW:
+		_ellipse(img, 44, 78, 32, 9, SHADOW, true)
 	return ImageTexture.create_from_image(img)
 
 
 static func _make_volt_wreck() -> ImageTexture:
 	# Schrottroboter
 	var img = _new_img(96, 96)
-	var steel := Color(0.44, 0.48, 0.58)
-	var steel_d := Color(0.22, 0.25, 0.33)
-	var dead := Color(0.55, 0.20, 0.20)
-	_ellipse(img, 48, 88, 32, 9, SHADOW, true)
+	var steel := Color(0.564, 0.61, 0.725)
+	var steel_d := Color(0.286, 0.321, 0.413)
+	var dead := Color(0.688, 0.285, 0.285)
 	_outlined_ellipse(img, 46, 62, 30, 20, steel_d, 4)
 	_outlined_disc(img, 68, 38, 16, steel, 4)
 	_disc(img, 62, 36, 5, dead)
 	_rect(img, 18, 48, 8, 34, steel_d)
 	_rect(img, 74, 62, 8, 22, steel_d)
-	_tri(img, Vector2(30.0, 34.0), Vector2(38.0, 12.0), Vector2(40.0, 36.0), Color(1.0, 0.85, 0.3, 0.8))
-	_disc(img, 26, 24, 4, Color(1.0, 0.9, 0.4))
+	_tri(img, Vector2(30.0, 34.0), Vector2(38.0, 12.0), Vector2(40.0, 36.0), Color(1.0, 0.862, 0.356, 0.8))
+	_disc(img, 26, 24, 4, Color(1.0, 0.908, 0.448))
+	# v1.73 (A4): gemalter Schatten NUR mit PAINTED_SHADOW (Beleg Vorher-Stand)
+	if PAINTED_SHADOW:
+		_ellipse(img, 48, 88, 32, 9, SHADOW, true)
 	return ImageTexture.create_from_image(img)
 
 
 static func _make_volt_antenna() -> ImageTexture:
 	# Antennenmast mit Parabolschuessel
 	var img = _new_img(96, 128)
-	var steel := Color(0.40, 0.44, 0.54)
-	var steel_d := Color(0.20, 0.23, 0.31)
-	var warn := Color(1.0, 0.35, 0.30)
-	_ellipse(img, 48, 120, 28, 9, SHADOW, true)
+	var steel := Color(0.514, 0.56, 0.675)
+	var steel_d := Color(0.261, 0.295, 0.388)
+	var warn := Color(1.0, 0.402, 0.356)
 	_rect(img, 44, 40, 8, 80, OUTLINE)
 	_rect(img, 46, 42, 4, 76, steel)
 	for i in range(3):
@@ -525,6 +642,9 @@ static func _make_volt_antenna() -> ImageTexture:
 	_outlined_ellipse(img, 48, 30, 28, 12, steel, 4)
 	_outlined_ellipse(img, 48, 26, 20, 8, steel_d, 3)
 	_disc(img, 48, 18, 6, warn)
+	# v1.73 (A4): gemalter Schatten NUR mit PAINTED_SHADOW (Beleg Vorher-Stand)
+	if PAINTED_SHADOW:
+		_ellipse(img, 48, 120, 28, 9, SHADOW, true)
 	return ImageTexture.create_from_image(img)
 
 
@@ -591,311 +711,71 @@ static func _frond(img: Image, base: Vector2, ang: float, length: float, droop: 
 		prev = p
 
 
-static func _make_jtree_round(size: int) -> ImageTexture:
-	var img = _new_img(size, size)
-	var c := float(size) / 2.0
-	_ellipse(img, int(c), int(size - c * 0.08), int(c * 0.60), int(c * 0.13), SHADOW, true)
-	_trunk(img, c, c * 0.66, size - c * 0.06, c * 0.20)
-	# Wurzelansatz
-	_tri(img, Vector2(c - c * 0.10, size - c * 0.16), Vector2(c - c * 0.30, size - c * 0.02), Vector2(c - c * 0.02, size - c * 0.20), JT_TRUNK_D)
-	_leaf_cluster(img, c, c * 0.50, c * 0.36)
-	_leaf_cluster(img, c - c * 0.40, c * 0.68, c * 0.26)
-	_leaf_cluster(img, c + c * 0.42, c * 0.66, c * 0.25)
-	_leaf_cluster(img, c - c * 0.12, c * 0.34, c * 0.20)
-	_leaf_cluster(img, c + c * 0.20, c * 0.38, c * 0.19)
-	return ImageTexture.create_from_image(img)
+static func _jtree_trunk(img: Image, f: float, base: Vector2, top: Vector2, wb: float, wt: float,
+		aeste: Array) -> void:
+	# Stamm als Zeilen-Spans (verjuengt sich nach oben, leichte Kruemmung,
+	# Ansatz unten breiter) + Aeste/Wurzeln als dicke Linien. Wie bei der Krone:
+	# erst ALLE Konturen, dann ALLE Fuellungen -> Stamm und Aeste haben nur eine
+	# gemeinsame Aussenkontur, keine Nahtstellen.
+	var h: float = maxf(8.0, absf(top.y - base.y))
+	var n: int = int(h) + 1
+	var rows: Array = []
+	for i in range(n):
+		var t: float = float(i) / float(maxi(1, n - 1))
+		var y: float = lerpf(base.y, top.y, t)
+		var cx: float = lerpf(base.x, top.x, t) + f * 0.014 * sin(TAU * t)
+		var hw: float = lerpf(wb, wt, t) + wb * 0.55 * pow(1.0 - t, 5.0)
+		rows.append(Vector3(y, cx, hw))
+	for r in rows:
+		_thick_line(img, Vector2(r.y - r.z - 2.0, r.x), Vector2(r.y + r.z + 2.0, r.x), 0.8, OUTLINE)
+	for a in aeste:
+		_thick_line(img, Vector2(f * a[0], f * a[1]), Vector2(f * a[2], f * a[3]), f * a[4] + 2.0, OUTLINE)
+	for r in rows:
+		_thick_line(img, Vector2(r.y - r.z, r.x), Vector2(r.y + r.z, r.x), 0.8, Color(0.6, 0.428, 0.267))
+	for a in aeste:
+		_thick_line(img, Vector2(f * a[0], f * a[1]), Vector2(f * a[2], f * a[3]), f * a[4], Color(0.6, 0.428, 0.267))
+	# Schattenseite rechts, Lichtkante links
+	for r in rows:
+		_thick_line(img, Vector2(r.y + r.z * 0.15, r.x), Vector2(r.y + r.z, r.x), 0.7, Color(0.375, 0.26, 0.168))
+	for r in rows:
+		_thick_line(img, Vector2(r.y - r.z + 1.8, r.x),
+			Vector2(r.y - r.z + 1.8 + maxf(1.0, f * 0.011), r.x), 0.7, Color(0.6, 0.428, 0.267).lightened(0.30))
 
 
-static func _make_jtree_tall(size: int) -> ImageTexture:
-	var img = _new_img(size, size)
-	var c := float(size) / 2.0
-	_ellipse(img, int(c), int(size - c * 0.06), int(c * 0.52), int(c * 0.11), SHADOW, true)
-	_trunk(img, c, c * 0.34, size - c * 0.05, c * 0.16)
-	# leichte Kruemmung
-	_ellipse(img, int(c + c * 0.04), int(c * 0.70), int(c * 0.10), int(c * 0.20), JT_TRUNK, true)
-	_leaf_cluster(img, c, c * 0.32, c * 0.25)
-	_leaf_cluster(img, c - c * 0.30, c * 0.38, c * 0.22)
-	_leaf_cluster(img, c + c * 0.32, c * 0.36, c * 0.22)
-	return ImageTexture.create_from_image(img)
+static func _jtree_crown(img: Image, f: float, blobs: Array, lichter: Array) -> void:
+	# EINE Kronensilhouette: erst alle Cluster in Kontur (die Vereinigung bildet
+	# die Aussenkontur), dann eine dunkle Unterseite, dann alle Cluster im
+	# Mittelton, zuletzt 2-3 Lichtinseln. Kein Cluster hat eine eigene Kontur -
+	# genau das liess die alten Kronen wie gestapelte Blasen aussehen.
+	# lichter-Eintrag: [cluster_index, dx, dy, r_faktor] - dx/dy/r in Vielfachen
+	# des Cluster-Radius, damit die Insel immer INNERHALB der Silhouette liegt.
+	for b in blobs:
+		_disc(img, f * b[0], f * b[1], f * b[2] + 3.0, OUTLINE)
+	for b in blobs:
+		_disc(img, f * b[0], f * b[1] + f * b[2] * 0.22, f * b[2] + 1.0, Color(0.127, 0.3, 0.162))
+	for b in blobs:
+		_disc(img, f * b[0], f * b[1], f * b[2], Color(0.282, 0.65, 0.328))
+	for l in lichter:
+		var b: Array = blobs[int(l[0])]
+		_disc(img, f * (float(b[0]) + float(l[1]) * float(b[2])),
+			f * (float(b[1]) + float(l[2]) * float(b[2])), f * float(b[2]) * float(l[3]), Color(0.507, 0.875, 0.415))
 
 
-static func _make_jtree_willow(size: int) -> ImageTexture:
-	var img = _new_img(size, size)
-	var c := float(size) / 2.0
-	_ellipse(img, int(c), int(size - c * 0.06), int(c * 0.58), int(c * 0.12), SHADOW, true)
-	_trunk(img, c, c * 0.40, size - c * 0.05, c * 0.18)
-	_leaf_cluster(img, c, c * 0.36, c * 0.30)
-	# haengende Straenge
-	var strand := Color(0.24, 0.56, 0.28)
-	var strand_d := Color(0.13, 0.36, 0.18)
-	for i in range(9):
-		var px0 := c - c * 0.62 + float(i) * (c * 1.24 / 8.0)
-		var hh := c * (0.42 + 0.22 * float((i * 7) % 5) / 4.0)
-		_rect(img, int(px0), int(c * 0.30), 5, int(hh), OUTLINE)
-		_rect(img, int(px0) + 1, int(c * 0.32), 3, int(hh - 4), strand if i % 2 == 0 else strand_d)
-	return ImageTexture.create_from_image(img)
-
-
-static func _make_jtree_ancient(size: int) -> ImageTexture:
-	var img = _new_img(size, size)
-	var c := float(size) / 2.0
-	_ellipse(img, int(c), int(size - c * 0.06), int(c * 0.62), int(c * 0.14), SHADOW, true)
-	# krummer, dicker Stamm mit Gesicht in den Wurzeln
-	_trunk(img, c - c * 0.04, c * 0.36, size - c * 0.05, c * 0.34)
-	_tri(img, Vector2(c - c * 0.20, size - c * 0.18), Vector2(c - c * 0.44, size - c * 0.02), Vector2(c - c * 0.04, size - c * 0.24), JT_TRUNK_D)
-	_tri(img, Vector2(c + c * 0.18, size - c * 0.18), Vector2(c + c * 0.42, size - c * 0.02), Vector2(c + c * 0.04, size - c * 0.24), JT_TRUNK_D)
-	_disc(img, int(c - c * 0.10), int(size - c * 0.30), int(c * 0.05), Color(0.08, 0.08, 0.10))   # Augen
-	_disc(img, int(c + c * 0.06), int(size - c * 0.30), int(c * 0.05), Color(0.08, 0.08, 0.10))
-	_leaf_cluster(img, c, c * 0.40, c * 0.34)
-	_leaf_cluster(img, c - c * 0.44, c * 0.54, c * 0.26)
-	_leaf_cluster(img, c + c * 0.46, c * 0.50, c * 0.26)
-	# blauer Kristall am Stamm
-	_tri(img, Vector2(c + c * 0.22, c * 0.86), Vector2(c + c * 0.30, c * 0.48), Vector2(c + c * 0.38, c * 0.86), OUTLINE)
-	_tri(img, Vector2(c + c * 0.24, c * 0.84), Vector2(c + c * 0.30, c * 0.52), Vector2(c + c * 0.36, c * 0.84), Color(0.42, 0.82, 0.98))
-	return ImageTexture.create_from_image(img)
-
-
-static func _make_jbush_leaf(size: int) -> ImageTexture:
-	var img = _new_img(size, size)
-	var c := float(size) / 2.0
-	_ellipse(img, int(c), int(size - c * 0.04), int(c * 0.62), int(c * 0.10), SHADOW, true)
-	_leaf_cluster(img, c, c * 0.72, c * 0.44)
-	_leaf_cluster(img, c - c * 0.36, c * 0.94, c * 0.28)
-	_leaf_cluster(img, c + c * 0.38, c * 0.90, c * 0.28)
-	# grosse Blaetter
-	var lf := Color(0.24, 0.58, 0.26)
-	for i in range(5):
-		var bx := c - c * 0.50 + float(i) * c * 0.26
-		_tri(img, Vector2(bx, c * 1.34), Vector2(bx + c * 0.13, c * 0.52), Vector2(bx + c * 0.26, c * 1.34), lf)
-	return ImageTexture.create_from_image(img)
-
-
-static func _make_jvine(size: int) -> ImageTexture:
-	# Runde 56: Lianen mit Kontur und Blattpaaren entlang des Halms -
-	# vorher waren es 2-px-Faeden mit lose schwebenden Dreiecken.
-	var img = _new_img(size, size)
-	var c := float(size) / 2.0
-	var v := Color(0.22, 0.54, 0.26)
-	var vl := Color(0.36, 0.70, 0.32)
-	for i in range(5):
-		var px0: float = c - c * 0.44 + float(i) * c * 0.22
-		var hh: float = c * (0.86 + 0.28 * float((i * 3) % 4) / 3.0)
-		var sway: float = 3.5 if i % 2 == 0 else -3.5
-		var steps: int = 7
-		var prev := Vector2(px0, 0)
-		for j in range(1, steps + 1):
-			var f: float = float(j) / float(steps)
-			var p := Vector2(px0 + sway * f, hh * f)
-			_thick_line(img, prev, p, 2.2, OUTLINE)
-			prev = p
-		prev = Vector2(px0, 0)
-		for j in range(1, steps + 1):
-			var f: float = float(j) / float(steps)
-			var p := Vector2(px0 + sway * f, hh * f)
-			_thick_line(img, prev, p, 1.2, v if i % 2 == 0 else vl)
-			prev = p
-		for k in range(4):
-			var f2: float = 0.18 + 0.20 * float(k)
-			var bp := Vector2(px0 + sway * f2, hh * f2)
-			var ll: float = c * (0.26 - 0.03 * float(k))
-			_leaf(img, bp, bp + Vector2(-ll, -ll * 0.42), bp + Vector2(-ll * 0.18, ll * 0.30), v)
-			_leaf(img, bp, bp + Vector2(ll, -ll * 0.30), bp + Vector2(ll * 0.18, ll * 0.42), vl)
-	print("[JUNGLE][TEX] jvine neu gezeichnet (%dpx, 5 Ranken)" % size)
-	return ImageTexture.create_from_image(img)
-
-
-static func _make_jflower(size: int, petal := Color(0.98, 0.96, 0.92), petal_d := Color(0.86, 0.84, 0.80),
-		center := Color(0.98, 0.72, 0.24)) -> ImageTexture:
-	# Runde 56: Blume mit Kontur, Stiel und Blatt - vorher nur fünf weisse
-	# Kreise ohne Rand, bei Spielgroesse nicht als Bluete lesbar.
-	# Runde 58: Farbvarianten (weiss/pink/gelb) fuer Farbakzente in der Karte.
-	var img = _new_img(size, size)
-	var f := float(size)
-	var stem := Color(0.26, 0.56, 0.26)
-	var cx: float = f * 0.50
-	var cy: float = f * 0.40
-	_rect(img, int(cx) - 2, int(cy), 5, int(f * 0.52), OUTLINE)
-	_rect(img, int(cx) - 1, int(cy), 3, int(f * 0.50), stem)
-	_leaf(img, Vector2(cx + 1.0, cy + f * 0.30), Vector2(cx + f * 0.26, cy + f * 0.14), Vector2(cx + f * 0.04, cy + f * 0.36), stem)
-	for i in range(5):
-		var a: float = TAU * float(i) / 5.0 - PI * 0.5
-		var px: float = cx + cos(a) * f * 0.20
-		var py: float = cy + sin(a) * f * 0.20
-		_disc(img, px, py, f * 0.16, OUTLINE)
-		_disc(img, px, py, f * 0.135, petal if i % 2 == 0 else petal_d)
-	_disc(img, cx, cy, f * 0.105, OUTLINE)
-	_disc(img, cx, cy, f * 0.085, center)
-	print("[JUNGLE][TEX] jflower neu gezeichnet (%dpx, %s)" % [size, str(petal)])
-	return ImageTexture.create_from_image(img)
-
-
-static func _make_jreed(size: int) -> ImageTexture:
-	# Runde 56: Schilf mit geschwungenen Halmen und Fahne - vorher waren es
-	# fuenf gerade Striche ohne Kontur, die wie ein Strichcode wirkten.
-	var img = _new_img(size, size)
-	var c := float(size) / 2.0
-	var st := Color(0.36, 0.60, 0.26)
-	var st_l := Color(0.55, 0.76, 0.34)
-	_ellipse(img, int(c), int(size - 5), int(c * 0.46), int(c * 0.08), SHADOW, true)
-	for i in range(6):
-		var bx: float = c - c * 0.34 + float(i) * c * 0.14
-		var hh: float = c * (1.10 + 0.35 * float((i * 3) % 4) / 3.0)
-		var topy: float = float(size) - hh - 4.0
-		var sway: float = 7.0 if i % 2 == 0 else -7.0
-		var steps: int = 8
-		var prev := Vector2(bx, float(size) - 5.0)
-		for j in range(1, steps + 1):
-			var f: float = float(j) / float(steps)
-			var p := Vector2(bx + sway * f * f, float(size) - 5.0 - hh * f)
-			_thick_line(img, prev, p, 2.6, OUTLINE)
-			prev = p
-		prev = Vector2(bx, float(size) - 5.0)
-		for j in range(1, steps + 1):
-			var f: float = float(j) / float(steps)
-			var p := Vector2(bx + sway * f * f, float(size) - 5.0 - hh * f)
-			_thick_line(img, prev, p, 1.6, st if i % 2 == 0 else st_l)
-			prev = p
-		var tip := Vector2(bx + sway, topy)
-		_leaf(img, tip, tip + Vector2(-7, -10), tip + Vector2(-2, 2), st)
-		_leaf(img, tip, tip + Vector2(7, -12), tip + Vector2(2, 1), st_l)
-		_leaf(img, tip, tip + Vector2(0, -14), tip + Vector2(2, 0), st)
-	print("[JUNGLE][TEX] jreed neu gezeichnet (%dpx, 6 Halme)" % size)
-	return ImageTexture.create_from_image(img)
-
-
-static func _make_fern(size: int) -> ImageTexture:
-	# Runde 56: Echter Farn. Vorher ein Stern aus sieben graden Dreiecken
-	# ("Grasbueschel"). Jetzt sechs geschwungene Wedel mit Fiederblaettern.
-	var img = _new_img(size, size)
-	var leaf := Color(0.19, 0.52, 0.24)
-	var leaf2 := Color(0.31, 0.70, 0.32)
-	var s: float = float(size)
-	_ellipse(img, int(s * 0.50), int(s * 0.88), int(s * 0.26), int(s * 0.06), SHADOW, true)
-	var base := Vector2(s * 0.50, s * 0.86)
-	for i in range(6):
-		var ang: float = deg_to_rad(-152.0 + 24.0 * float(i))
-		var ln: float = s * (0.52 + 0.06 * float(i % 3))
-		_frond(img, base, ang, ln, s * 0.10, leaf if i % 2 == 0 else leaf2, leaf2, s * 0.10)
-	_disc(img, base.x, base.y - 2.0, s * 0.07, Color(0.16, 0.38, 0.20))
-	print("[JUNGLE][TEX] fern neu gezeichnet (%dpx, 6 Wedel)" % size)
-	return ImageTexture.create_from_image(img)
-
-
-static func _make_jpalm(size: int) -> ImageTexture:
-	# Runde 56: ECHTE Palme. Vorher war das ein brauner Pfahl mit einem
-	# Stern oben ("Besen"). Jetzt geschwungener Stamm mit Ringen und
-	# acht gefiederte Wedel.
-	var img = _new_img(size, size)
-	var c := float(size) / 2.0
-	var trunk := Color(0.46, 0.30, 0.18)
-	var trunk_l := Color(0.60, 0.41, 0.25)
-	var trunk_d := Color(0.31, 0.19, 0.11)
-	var frond := Color(0.17, 0.46, 0.21)
-	var frond_l := Color(0.30, 0.64, 0.27)
-	_ellipse(img, int(c), int(size - 10), int(c * 0.42), int(c * 0.09), SHADOW, true)
-
-	var p0 := Vector2(c + 6.0, size - 16.0)
-	var p1 := Vector2(c - 4.0, c + 18.0)
-	var p2 := Vector2(c - 26.0, c * 0.44)
-	# Stamm: Kontur, Fuellung, Ringe, Lichtkante
-	for i in range(24):
-		var f: float = float(i) / 23.0
-		var p: Vector2 = _quad(p0, p1, p2, f)
-		var r: float = 11.5 - 4.5 * f
-		_disc(img, p.x, p.y, r + 2.0, OUTLINE)
-	for i in range(24):
-		var f: float = float(i) / 23.0
-		var p: Vector2 = _quad(p0, p1, p2, f)
-		var r: float = 11.0 - 4.5 * f
-		_disc(img, p.x, p.y, r, trunk)
-		_disc(img, p.x - r * 0.45, p.y, r * 0.42, trunk_l)
-	for i in range(8):
-		var f: float = float(i) / 8.0
-		var p: Vector2 = _quad(p0, p1, p2, f)
-		_disc(img, p.x, p.y + 1.0, 6.0 - 3.0 * f, trunk_d)
-
-	var crown: Vector2 = p2
-	for i in range(8):
-		var ang: float = deg_to_rad(-168.0 + 21.0 * float(i))
-		var ln: float = 62.0 + 10.0 * float(i % 3)
-		_frond(img, crown, ang, ln, 20.0 + 10.0 * float(i % 2), frond, frond_l)
-	# Kokosnuesse
-	_disc(img, crown.x - 2.0, crown.y + 4.0, 7.0, OUTLINE)
-	_disc(img, crown.x - 2.0, crown.y + 4.0, 5.0, Color(0.52, 0.36, 0.18))
-	_disc(img, crown.x + 9.0, crown.y + 7.0, 6.0, OUTLINE)
-	_disc(img, crown.x + 9.0, crown.y + 7.0, 4.0, Color(0.45, 0.30, 0.15))
-	return ImageTexture.create_from_image(img)
-
-
-
-# ============================================================
-# v1.42 (P7.4): Steine mit echter Textur - funf Silhouetten,
-# dunkler Umriss, 4-5 Grautoene, Moos an der Unterseite.
-# ============================================================
-
-static func _make_stone_variant(idx: int, size: int) -> ImageTexture:
-	var img = _new_img(size, size)
-	var f := float(size)
-	var bases: Array = [
-		Color(0.52, 0.54, 0.55), Color(0.47, 0.49, 0.52), Color(0.58, 0.57, 0.54),
-		Color(0.44, 0.47, 0.50), Color(0.50, 0.52, 0.51),
-	]
-	var base: Color = bases[idx % bases.size()]
-	var light: Color = base.lightened(0.26)
-	var light2: Color = base.lightened(0.12)
-	var mid: Color = base
-	var dark: Color = base.darkened(0.20)
-	var deep: Color = base.darkened(0.40)
-	var moss: Color = Color(0.30, 0.50, 0.26)
-	var moss_d: Color = Color(0.22, 0.40, 0.20)
-	_ellipse(img, int(f * 0.50), int(f * 0.90), int(f * 0.40), int(f * 0.08), SHADOW, true)
-	match idx % 5:
-		0:
-			# runder Findling
-			_outlined_ellipse(img, int(f * 0.50), int(f * 0.62), int(f * 0.40), int(f * 0.29), mid, 3)
-			_tri(img, Vector2(f * 0.34, f * 0.40), Vector2(f * 0.66, f * 0.40), Vector2(f * 0.50, f * 0.58), light)
-			_tri(img, Vector2(f * 0.24, f * 0.62), Vector2(f * 0.46, f * 0.62), Vector2(f * 0.34, f * 0.84), dark)
-			_rect(img, int(f * 0.60), int(f * 0.52), int(f * 0.14), int(f * 0.05), light2)
-			_tri(img, Vector2(f * 0.62, f * 0.72), Vector2(f * 0.80, f * 0.78), Vector2(f * 0.68, f * 0.88), deep)
-		1:
-			# flacher Brocken
-			_outlined_ellipse(img, int(f * 0.50), int(f * 0.70), int(f * 0.46), int(f * 0.19), mid, 3)
-			_rect(img, int(f * 0.22), int(f * 0.62), int(f * 0.30), int(f * 0.04), light)
-			_rect(img, int(f * 0.56), int(f * 0.66), int(f * 0.22), int(f * 0.04), light2)
-			_tri(img, Vector2(f * 0.30, f * 0.74), Vector2(f * 0.54, f * 0.74), Vector2(f * 0.42, f * 0.88), dark)
-		2:
-			# hoher Fels (Umriss + Fuellung, keine freie Dreiecksform - die
-			# wirkte im Spiel wie ein heller Kegel)
-			_outlined_ellipse(img, int(f * 0.50), int(f * 0.70), int(f * 0.30), int(f * 0.13), deep, 2)
-			_outlined_ellipse(img, int(f * 0.50), int(f * 0.56), int(f * 0.34), int(f * 0.26), mid, 3)
-			_outlined_ellipse(img, int(f * 0.50), int(f * 0.40), int(f * 0.24), int(f * 0.16), mid, 3)
-			_ellipse(img, int(f * 0.42), int(f * 0.34), int(f * 0.10), int(f * 0.05), light, true)
-			_ellipse(img, int(f * 0.60), int(f * 0.52), int(f * 0.08), int(f * 0.04), light2, true)
-			_rect(img, int(f * 0.30), int(f * 0.62), int(f * 0.16), int(f * 0.04), dark)
-			_thick_line(img, Vector2(f * 0.50, f * 0.34), Vector2(f * 0.50, f * 0.70), 1.0, deep)
-		3:
-			# gespalten (zwei Huegel)
-			_outlined_ellipse(img, int(f * 0.38), int(f * 0.64), int(f * 0.28), int(f * 0.24), mid, 3)
-			_outlined_ellipse(img, int(f * 0.66), int(f * 0.70), int(f * 0.24), int(f * 0.18), base.darkened(0.10), 3)
-			_tri(img, Vector2(f * 0.30, f * 0.46), Vector2(f * 0.46, f * 0.48), Vector2(f * 0.38, f * 0.62), light)
-			_rect(img, int(f * 0.30), int(f * 0.72), int(f * 0.24), int(f * 0.04), dark)
-			_thick_line(img, Vector2(f * 0.54, f * 0.56), Vector2(f * 0.50, f * 0.80), 2.0, deep)
-		4:
-			# eckiger Block
-			_outlined_ellipse(img, int(f * 0.50), int(f * 0.66), int(f * 0.36), int(f * 0.24), mid, 3)
-			_tri(img, Vector2(f * 0.30, f * 0.56), Vector2(f * 0.70, f * 0.56), Vector2(f * 0.58, f * 0.42), light)
-			_rect(img, int(f * 0.26), int(f * 0.66), int(f * 0.48), int(f * 0.05), dark)
-			_rect(img, int(f * 0.42), int(f * 0.46), int(f * 0.16), int(f * 0.22), light2)
-			_tri(img, Vector2(f * 0.62, f * 0.72), Vector2(f * 0.82, f * 0.74), Vector2(f * 0.70, f * 0.86), deep)
-	# Moos/Gras an der Unterseite (bei jedem Varianten-Typ)
-	var mx: int = int(f * 0.22)
-	while mx < int(f * 0.78):
-		var h: int = 2 + int(abs(sin(float(mx) * 0.7)) * 4.0)
-		_rect(img, mx, int(f * 0.86) - h, 2, h, moss if (mx / 2) % 2 == 0 else moss_d)
-		mx += 2
-	_disc(img, int(f * 0.30), int(f * 0.82), int(f * 0.05), moss, true)
-	_disc(img, int(f * 0.68), int(f * 0.84), int(f * 0.04), moss_d, true)
-	print("[ART][STEIN] variante=%d basis=(%.2f,%.2f,%.2f) toene=5 moss=true" % [
-		idx % 5, base.r, base.g, base.b])
-	return ImageTexture.create_from_image(img)
-
+static func _jtree_vorhang(img: Image, f: float) -> void:
+	# Haengende Zweigstraenge (Weide): erst ALLE Straenge in Kontur (Vereinigung
+	# -> ein Vorhang mit einer Kontur), dann in Farbe, dann Lichtkante je Strang.
+	var straenge: Array = []
+	for i in range(13):
+		var sx: float = f * (0.235 + 0.0435 * float(i))
+		var ln: float = f * (0.310 + 0.100 * float((i * 5) % 4) / 3.0)
+		var sway: float = f * 0.020 * sin(float(i) * 1.9)
+		straenge.append([sx, f * 0.280, ln, sway])
+	for s in straenge:
+		_thick_line(img, Vector2(s[0], s[1]), Vector2(s[0] + s[3], s[1] + s[2]), f * 0.030, OUTLINE)
+	for s in straenge:
+		_thick_line(img, Vector2(s[0], s[1]), Vector2(s[0] + s[3], s[1] + s[2]), f * 0.019,
+			Color(0.265, 0.587, 0.311))
+	for s in straenge:
+		_thick_line(img, Vector2(s[0] - f * 0.008, s[1] + f * 0.02),
+			Vector2(s[0] + s[3] - f * 0.008, s[1] + s[2] - f * 0.02), f * 0.0045,
+			Color(0.48, 0.825, 0.434))

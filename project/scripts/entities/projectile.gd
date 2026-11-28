@@ -8,6 +8,9 @@ var lifetime: float = 3.0
 var is_player_projectile: bool = true
 var is_enemy: bool = false
 var variant: String = ""              # "" | "banana" (Runde 12)
+# v1.78 (C3): Schweif hinter dem Geschoss - die Flugbahn war auf dem Handy
+# praktisch nicht zu sehen, besonders bei Gegnergeschossen auf Sand.
+var _spur: Array = []
 
 @onready var sprite = $Sprite2D
 
@@ -32,7 +35,25 @@ func _apply_layers() -> void:
 		collision_mask = 2
 		sprite.texture = TextureManager.get_texture("projectile")
 
+func _draw() -> void:
+	# Schweif: je aelter der Punkt, desto duenner und blasser
+	var n: int = _spur.size()
+	if n < 2:
+		return
+	var farbe: Color = Color(1.0, 0.95, 0.55, 0.55)
+	if is_enemy:
+		farbe = Color(1.0, 0.45, 0.30, 0.55)
+	for i in range(1, n):
+		var a: float = float(i) / float(n)
+		draw_line((_spur[i - 1] as Vector2) - global_position, (_spur[i] as Vector2) - global_position,
+			Color(farbe.r, farbe.g, farbe.b, 0.10 + 0.60 * a), 2.0 + 3.5 * a)
+
+
 func _physics_process(delta: float) -> void:
+	_spur.append(global_position)
+	if _spur.size() > 15:
+		_spur.pop_front()
+	queue_redraw()
 	if variant == "banana":
 		rotation += 11.0 * delta        # Banane dreht sich im Flug
 	position += direction * speed * delta
@@ -50,6 +71,17 @@ func set_damage(dmg: int) -> void:
 var owner_slot: int = 0          # Runde 33: welcher Spieler hat geschossen (MP-Coins)
 var chain_hops: int = 0          # Runde 55: Blitzkette springt nach Treffer weiter
 var gm: Node = null              # Runde 55: fuer die Ketten-Suche
+
+
+func _gm_root() -> Node:
+	# v1.82 (A2): Spieler-Geschosse haben kein gm gesetzt (das wird nur fuer die
+	# Ketten-Suche gebraucht). Der Game-Manager ist die Hauptszene.
+	if gm != null and is_instance_valid(gm):
+		return gm
+	var cs := get_tree().current_scene
+	if cs != null and cs.has_method("volt_generator_treffer"):
+		return cs
+	return null
 
 
 func _chain_from(hit_body) -> void:
@@ -113,6 +145,14 @@ func _on_body_entered(body) -> void:
 			queue_free()
 		elif body is StaticBody2D:
 			queue_free()
+	elif body.is_in_group("volt_generator"):
+		# v1.82 (A2): Der Schuss trifft einen Volt-Generator. Der Trefferpfad
+		# existierte vorher nicht - die Gruppe hatte keinen Erzeuger und keinen
+		# Aufrufer, dadurch war kein Generator zerstoerbar.
+		var g0 := _gm_root()
+		if g0 != null:
+			g0.call("volt_generator_treffer", body)
+		queue_free()
 	elif body.is_in_group("monsters"):
 		if body.has_method("take_damage"):
 			SoundManager.play("hit")

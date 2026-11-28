@@ -10,12 +10,12 @@ extends Control
 signal closed()
 
 const WM = preload("res://scripts/wheel_machine.gd")
-const BET_MIN := 100
+const BET_MIN := 1000
 const BET_MAX := 5000
 const RAND_PX := 520.0
 
 var gm: Node = null
-var bet: int = 500
+var bet: int = 1000
 var spinning: bool = false
 var gold_label: Label = null
 var result_label: Label = null
@@ -86,9 +86,11 @@ func _style(bg: Color, border: Color, bw: int, radius: int) -> StyleBoxFlat:
 
 func _build() -> void:
 	var dim := ColorRect.new()
-	dim.color = Color(0.02, 0.03, 0.06, 0.985)
-	dim.position = Vector2.ZERO
-	dim.size = size
+	dim.color = Color(0.02, 0.03, 0.06, 1.0)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	# v1.70 (D4): Anker statt fester Groesse - vorher blieb der Schleier bei
+	# size=(0,0) und die Startseite schien durch das Rad durch.
 	add_child(dim)
 
 	var title := Label.new()
@@ -104,8 +106,13 @@ func _build() -> void:
 	info_label.size = Vector2(size.x, 34)
 	info_label.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
 	info_label.label_settings = _ls(24, Color(0.86, 0.92, 0.98), 4)
-	info_label.text = "8 SEGMENTE  ·  GEWINNCHANCE %.0f %%  ·  GOLDRÜCKFLUSS %.0f %%" % [
-		100.0 - float(WM.odds_table()[1]["chance"]), WM.rtp_gold() * 100.0]
+	# v1.70 (D3): Zahlen kommen aus der Segmenttabelle (vorher "8 SEGMENTE"
+	# bei 6 Feldern und "GEWINNCHANCE 92 %" = 100 - Chance von Feld 1).
+	info_label.text = "%d SEGMENTE  ·  GEWINNCHANCE %.0f %%  ·  RÜCKFLUSS %.0f %%" % [
+		int(WM.SEGMENTS), WM.win_chance(), WM.rtp_gold() * 100.0]
+	print("[WHEEL][TABELLE] segmente=%d gewinnchance=%.1f%% rtp=%.2f nieten=%.1f%% nachbarn_gleich=%d" % [
+		int(WM.SEGMENTS), WM.win_chance(), WM.rtp_gold(), WM.miss_chance(),
+		WM.nachbar_kollisionen().size()])
 	add_child(info_label)
 
 	gold_label = Label.new()
@@ -219,17 +226,25 @@ func _build() -> void:
 	odds.add_child(head)
 	for o in WM.odds_table():
 		var l := Label.new()
-		l.text = "%-10s %5.1f %%" % [str(o["label"]), float(o["chance"])]
-		l.label_settings = _ls(18, Color(0.80, 0.86, 0.92), 3)
+		var art: String = str(o.get("art", ""))
+		var zug: String = ""
+		if art == "gold":
+			l.text = "%-12s %5.1f %%   +%d GOLD" % [str(o["label"]), float(o["chance"]), int(o.get("gold", 0))]
+			l.label_settings = _ls(18, Color(1.0, 0.88, 0.45), 3)
+		elif art == "gems":
+			l.text = "%-12s %5.1f %%   +%d ◆" % [str(o["label"]), float(o["chance"]), int(o.get("gems", 0))]
+			l.label_settings = _ls(18, Color(0.62, 0.86, 1.0), 3)
+		else:
+			l.text = "%-12s %5.1f %%   -" % [str(o["label"]), float(o["chance"])]
+			l.label_settings = _ls(18, Color(0.72, 0.74, 0.80), 3)
 		odds.add_child(l)
 	print("[WHEEL][UI] segmente=%d rad_px=%d zeiger=oben knopf=DREHEN einsatz_min=%d einsatz_max=%d" % [
 		WM.SEGMENTS, int(RAND_PX), BET_MIN, BET_MAX])
 	for i in range(WM.SLICES.size()):
 		var sl: Dictionary = WM.SLICES[i]
-		print("[WHEEL][SEGMENT] index=%d icon=%s wert=%d key=%s" % [
-			i, "wheel_icon_" + str(sl.get("art", "gold")),
-			int(sl.get("gems", 0)) if int(sl.get("gems", 0)) > 0 else int(sl.get("mult", 0.0)),
-			str(sl["key"])])
+		print("[WHEEL][SEGMENT] index=%d icon=%s art=%s wert=%d gewicht=%.0f%% key=%s" % [
+			i, "wheel_icon_" + str(sl.get("art", "gold")), str(sl.get("art", "?")),
+			int(sl.get("wert", 0.0)), float(sl.get("w", 0.0)), str(sl["key"])])
 
 
 func _refresh_gold() -> void:
@@ -246,11 +261,11 @@ func _set_bet(v: int) -> void:
 
 
 func _on_minus() -> void:
-	_set_bet(bet - 100)
+	_set_bet(bet - 1000)
 
 
 func _on_plus() -> void:
-	_set_bet(bet + 100)
+	_set_bet(bet + 1000)
 
 
 func _on_bet_entered(_txt: String = "") -> void:
@@ -277,7 +292,8 @@ func _on_spin() -> void:
 		print("[WHEEL][FEHLER] zu_wenig_gold einsatz=%d gold=%d" % [bet, gold])
 		result_label.text = "ZU WENIG GOLD"
 		return
-	var res: Dictionary = WM.spin(bet, gold, rng)
+	var dia: int = int(gm.get("gems"))
+	var res: Dictionary = WM.spin(bet, gold, dia, rng)
 	if not bool(res.get("ok", false)):
 		result_label.text = "DREH NICHT MÖGLICH"
 		return
@@ -363,9 +379,11 @@ func _buchen() -> void:
 	var vorher: int = int(gm.get("gold"))
 	var win: int = int(_ergebnis.get("win", 0))
 	var gems: int = int(_ergebnis.get("gems", 0))
-	var guthaben: int = vorher - bet + win
+	# v1.70 (D3): Der Maschinen-Einsatz zaehlt (bet kann aufgerundet worden sein),
+	# und Goldgewinne werden gutgeschrieben - vorher gab es nur Diamanten.
+	var einsatz: int = int(_ergebnis.get("bet", bet))
+	var guthaben: int = vorher - einsatz + win
 	var key: String = str(_ergebnis.get("key", ""))
-	# v1.48 (A2): NUR Gold und Diamanten - kein Hut, kein Skin, keine Ersatzlogik.
 	gm.set("gold", guthaben)
 	if gems > 0:
 		gm.set("gems", int(gm.get("gems")) + gems)
@@ -375,14 +393,12 @@ func _buchen() -> void:
 		gm.call("_save_high_score")
 	_refresh_gold()
 	var txt: String = str(_ergebnis.get("label", ""))
-	if win > 0:
-		result_label.text = "%s  ·  +%d GOLD" % [txt, win]
-		SoundManager.play("chest_win_common")
-		print("[WHEEL][GEWINN] art=gold wert=%d guthaben=%d key=%s" % [win, guthaben, key])
-	elif gems > 0:
+	if gems > 0:
 		result_label.text = "%s  ·  +%d DIAMANT" % [txt, gems]
+	elif win > 0:
+		result_label.text = "%s  ·  +%d GOLD" % [txt, win]
 		SoundManager.play("levelup")
-		print("[WHEEL][GEWINN] art=diamanten wert=%d guthaben=%d key=%s" % [gems, int(gm.get("gems")), key])
+		print("[WHEEL][GEWINN] art=diamanten wert=%d stand=%d key=%s" % [gems, int(gm.get("gems")), key])
 	else:
 		result_label.text = "%s  ·  NICHTS" % txt
 		SoundManager.play("slot_stop")

@@ -56,14 +56,38 @@ func _build() -> void:
 	vb.add_theme_constant_override("separation", 8)
 	panel.add_child(vb)
 
+	# v1.67: Kopfzeile mit Schliessen-Knopf. Am Handy gibt es kein F9 - der
+	# Knopf ist 64x64 (Touch-Ziel) und schliesst das Fenster auf demselben Weg
+	# wie die Taste.
+	var kopf := HBoxContainer.new()
+	kopf.add_theme_constant_override("separation", 10)
+	vb.add_child(kopf)
 	var title := Label.new()
 	title.text = "DEBUG-FENSTER"
 	title.add_theme_font_size_override("font_size", 20)
 	title.add_theme_color_override("font_color", Color(0.55, 0.98, 0.68))
-	vb.add_child(title)
+	kopf.add_child(title)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	kopf.add_child(spacer)
+	var zu := Button.new()
+	zu.name = "DbgClose"
+	zu.text = "X"
+	zu.custom_minimum_size = Vector2(64, 64)
+	zu.size_flags_horizontal = Control.SIZE_SHRINK_END
+	zu.add_theme_font_size_override("font_size", 30)
+	zu.add_theme_color_override("font_color", Color(1.0, 0.62, 0.55))
+	var sb_zu := StyleBoxFlat.new()
+	sb_zu.bg_color = Color(0.35, 0.10, 0.10, 0.95)
+	sb_zu.border_color = Color(1.0, 0.45, 0.38)
+	sb_zu.set_border_width_all(2)
+	sb_zu.set_corner_radius_all(8)
+	zu.add_theme_stylebox_override("normal", sb_zu)
+	zu.pressed.connect(_schliessen)
+	kopf.add_child(zu)
 
 	var hint := Label.new()
-	hint.text = "F9 = schliessen"
+	hint.text = "X oben rechts oder F9 = schliessen"
 	hint.add_theme_font_size_override("font_size", 12)
 	hint.add_theme_color_override("font_color", Color(0.62, 0.70, 0.64))
 	vb.add_child(hint)
@@ -198,7 +222,13 @@ func _build() -> void:
 	var maps := HBoxContainer.new()
 	maps.add_theme_constant_override("separation", 6)
 	vb.add_child(maps)
-	for m in ["earth", "mars", "jungle", "volt"]:
+	# v1.77: JUNGLE STILLGELEGT (Rueckkehr moeglich) - die Liste kommt aus gm.MAPS,
+	# damit ein gesperrter Planet hier nicht als Knopf auftaucht.
+	var map_ids: Array = []
+	if gm != null and "MAPS" in gm:
+		for _m in gm.get("MAPS"):
+			map_ids.append(str(_m["id"]))
+	for m in map_ids:
 		var b := Button.new()
 		b.text = m.to_upper()
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -540,6 +570,13 @@ func _toggle_gridlines() -> void:
 	if g != null and is_instance_valid(g):
 		g.visible = not g.visible
 		print("[DEBUG] Karo-Gitter: %s" % ("AN" if g.visible else "AUS"))
+
+
+func _schliessen() -> void:
+	if not visible:
+		return
+	toggle()
+	print("[DBG][ZU] per_knopf=true sichtbar=%s" % str(visible))
 
 
 func toggle() -> void:

@@ -114,12 +114,19 @@ func update_lobby(roster: Dictionary, max_players: int, is_host: bool) -> void:
 	for c in host.lobby_rows_box.get_children():
 		c.queue_free()
 	var my_id = host.multiplayer.get_unique_id()
+	# v1.83 (Couch): Im Bildschirm-Modus ist der Host KEIN Spieler. Slot 1 wird
+	# nicht gelistet, und gezaehlt werden nur die Handys.
+	var bildschirm: bool = false
+	if host.game_manager != null:
+		bildschirm = bool(host.game_manager.get("role_bildschirm"))
 	var slots: Array = []
 	for k in roster.keys():
 		slots.append(int(roster[k].get("slot", 1)))
 	slots.sort()
 	var connected := 0
 	for s in slots:
+		if bildschirm and int(s) == 1:
+			continue
 		var pr: Dictionary = {}
 		var peer_key := 0
 		for k in roster.keys():
@@ -164,6 +171,13 @@ func update_lobby(roster: Dictionary, max_players: int, is_host: bool) -> void:
 
 	if is_host:
 		var full := connected >= (max_players - 1)
+		if bildschirm:
+			host.lobby_info.text = "Warte auf Controller …  ·  %d verbunden  ·  IP: %s  ·  Port %d" % [
+				connected, NetManager.get_local_ip(), NetManager.ENET_PORT]
+			if host.lobby_start_btn:
+				host.lobby_start_btn.disabled = connected < 1
+				host.lobby_start_btn.text = "SPIEL STARTEN (%d)" % maxi(1, connected)
+			return
 		host.lobby_info.text = "Warte auf Mitspieler …  ·  %d/%d verbunden  ·  IP: %s  ·  Port %d" % [connected + 1, max_players, NetManager.get_local_ip(), NetManager.ENET_PORT]
 		if host.lobby_start_btn:
 			host.lobby_start_btn.disabled = connected < 1

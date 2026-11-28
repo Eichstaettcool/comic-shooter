@@ -33,13 +33,18 @@ func show_shop(coins_v: int, items: Array, buys_left: int = -1, buys_max: int = 
 		host._sui("WARN", "Shop mit LEERER Item-Liste geoeffnet - es gibt nichts zu kaufen")
 	var buyable: int = 0
 	for it0 in items:
-		var p0: int = maxi(1, int(round(float(it0["price"]) * host.shop_price_mult())))
+		var p0: int = _preis(int(it0["price"]))
 		if coins_v >= p0 and not bool(it0.get("bought", false)):
 			buyable += 1
 	host._sui("PRICES", "%d von %d Items bezahlbar (Gold=%d, Kaeufe frei=%s)" % [
 		buyable, items.size(), coins_v, str(buys_max <= 0 or buys_left > 0)])
 	# Runde 28: Shop pausiert das Spiel - die Wellen liefen vorher im Hintergrund weiter
-	host.get_tree().paused = true
+	# v1.84 (S4): Im Handy-Shop-Modus wird NICHT pausiert. Die Welt laeuft weiter,
+	# nur der einkaufende Sitz steht still und ist unverwundbar.
+	if not _mp_an():
+		host.get_tree().paused = true
+	else:
+		print("[SHOP][PAUSE] global=false quelle=shop_run wellenuhr=weiter")
 	var kk: float = host._ui_k()
 	for c in host.shop_list.get_children():
 		host.shop_list.remove_child(c)
@@ -57,7 +62,7 @@ func show_shop(coins_v: int, items: Array, buys_left: int = -1, buys_max: int = 
 		if buys_max > 0:
 			host.shop_hint.text = "KAEUFE: %d / %d   ·   im Wellen-Modus gibt es Upgrades NUR hier" % [maxi(0, buys_left), buys_max]
 	for it in items:
-		var price: int = maxi(1, int(round(float(it["price"]) * host.shop_price_mult())))
+		var price: int = _preis(int(it["price"]))
 		var can: bool = coins_v >= price
 		var rare: bool = bool(it.get("rare", false))
 		var base_col := Color(0.24, 0.20, 0.07) if rare else Color(0.12, 0.34, 0.30)
@@ -130,8 +135,25 @@ func hide_shop() -> void:
 	host._shop_sig = ""
 	host._sui("HIDE", "Shop geschlossen (modal_open=%s)" % str(host.is_modal_open()))
 	# Runde 28: nach dem Shop laeuft das Spiel weiter (Pausenmenue/Upgrade bleiben aussen vor)
-	if not host.is_modal_open():
+	if not host.is_modal_open() and not _mp_an():
 		host.get_tree().paused = false
+
+
+func _mp_an() -> bool:
+	# v1.84: Neuer Kern aktiv -> kein globales Pause fuer den Shop.
+	if host == null or host.game_manager == null:
+		return false
+	var gm: Node = host.game_manager
+	return gm.has_method("mp_aktiv") and bool(gm.call("mp_aktiv"))
+
+
+func _preis(roh: int) -> int:
+	# Runde 52 / v1.84: Der angezeigte Preis ist der, der auch abgebucht wird.
+	# Vorher zeigte die Karte basis * kartenfaktor, abgebucht wurde zusaetzlich
+	# der Wellenfaktor (game_manager.shop_price) - die Karte war zu billig.
+	if host != null and host.game_manager != null and host.game_manager.has_method("shop_price"):
+		return int(host.game_manager.call("shop_price", roh))
+	return maxi(1, int(round(float(roh) * host.shop_price_mult())))
 
 
 func update_shop_coins(coins_v: int, buys_left: int = -1, buys_max: int = -1) -> void:

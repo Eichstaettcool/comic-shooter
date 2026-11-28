@@ -39,7 +39,7 @@ func _build_disconnect_screen() -> void:
 	box.add_child(host.disconnect_title)
 
 	var sub = Label.new()
-	sub.text = "Die Verbindung zum Host wurde getrennt."
+	sub.text = ""  # v1.80 (B): sinnloser Kommentar entfernt
 	sub.label_settings = host._make_label_settings(32, Color(0.85, 0.85, 0.9), 6)
 	sub.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(sub)

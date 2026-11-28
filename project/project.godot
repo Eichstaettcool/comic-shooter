@@ -11,6 +11,22 @@ TextureManager="*res://scripts/autoload/texture_manager.gd"
 SoundManager="*res://scripts/autoload/sound_manager.gd"
 NetManager="*res://scripts/net/net_manager.gd"
 Loc="*res://scripts/autoload/loc.gd"
+Leaderboard="*res://scripts/net/leaderboard.gd"
+Ads="*res://scripts/autoload/ads_service.gd"
+
+; v1.72 (A3): PlayFab-TitleId. Leer = offline (kein Request, kein Absturz).
+; Kann per Umgebungsvariable PLAYFAB_TITLE_ID uebersteuert werden.
+[online]
+; v1.73 (E1): backend=ntfy braucht keinen Account (Teststufe, Topic-Cache 12 h);
+; backend=playfab braucht playfab_title_id (Produktion, dauerhaft).
+backend="ntfy"
+ntfy_topic="comic_shooter_lb_v173_k7m2"
+playfab_title_id=""
+
+[fx]
+; v1.74 (B): Post-Processing-Variante. aus|grading|kontur|korn.
+; Umschalten zur Laufzeit: game_manager.set_fx_variante("kontur") oder COMIC_FX=kontur.
+variante="aus"
 
 [display]
 

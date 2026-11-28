@@ -88,10 +88,12 @@ func show_death_screen(current_score: int, best_score: int, gold_gain: int = 0, 
 		plvl = int(host.game_manager.get("p_level"))
 	if score_label:
 		if gold_gain > 0:
-			var run_gold: int = gold_gain - ups * Economy.LEVELUP_GOLD
+			# v1.71 (D1): gold_gain enthaelt NUR das Run-Gold; Level-Loehne
+			# stehen als pendent und werden mit der Abhol-Animation gebucht.
+			var run_gold: int = gold_gain
 			var anzeige: String = "+%s GOLD" % Economy.fmt(run_gold)
 			if ups > 0:
-				anzeige += " · +%d LEVEL" % ups
+				anzeige += "  ·  +%d LEVEL ABHOLEN" % ups
 			score_label.text = "SCORE  %d\n%s   ·   KONTO  %s" % [
 				current_score, anzeige, Economy.fmt(gold_total)]
 			print("[GOLD][ANZEIGE] text=\"%s\" sichtbar=%s level=%d konto=%s" % [
@@ -100,3 +102,25 @@ func show_death_screen(current_score: int, best_score: int, gold_gain: int = 0, 
 			score_label.text = "SCORE  %d" % current_score
 	if best_label:
 		best_label.text = "Best: %d" % best_score
+
+
+# ============ v1.88 (A4): aus ui_manager.gd ausgelagert (Schicht DEATH) ===========
+func _on_restart_pressed() -> void:
+	if host.game_manager:
+		host.game_manager.restart_game(true)
+
+func _on_menu_pressed() -> void:
+	if host.game_manager:
+		host.game_manager.restart_game(false)
+
+func _on_exit_pressed() -> void:
+	if host.game_manager:
+		host.game_manager.exit_game()
+
+func hide_death_screen() -> void:
+	# v1.88 (P1): Nach "NEUE RUNDE" muss der Todesbildschirm weg.
+	if host.death_screen != null and is_instance_valid(host.death_screen):
+		host.death_screen.hide()
+		print("[UI][TOD] bildschirm=aus")
+	if host.hud != null and is_instance_valid(host.hud):
+		host.hud.show()

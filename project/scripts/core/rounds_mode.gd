@@ -135,9 +135,9 @@ func start_round() -> void:
 	var bplan: Dictionary = Rounds.boss_counts(round_no)
 	var ersatz: float = 0.0
 	if int(bplan["biom"]) > 0:
-		ersatz = 0.40
+		ersatz = float(Balance.RUNDEN_BOSS_ERSATZ.get("biom", 0.40))
 	elif int(bplan["mini"]) > 0:
-		ersatz = 0.25
+		ersatz = float(Balance.RUNDEN_BOSS_ERSATZ.get("mini", 0.25))
 	for g in groups:
 		var c: int = int(g["count"])
 		if ersatz > 0.0 and c > 1:
@@ -172,11 +172,13 @@ func start_round() -> void:
 		print("[WAVE][THEMA] runde=%d thema=%s hp_mult=%.2f" % [
 			round_no, str(theme["name"]), Rounds.hp_mult(round_no, difficulty)])
 		host.ui_manager.show_banner(Loc.fmt("%s-RUNDE", [Loc.t(str(theme["name"]))]), theme["farbe"])
-	else:
-		host.ui_manager.show_banner(Loc.fmt("WELLE %d", [round_no]), Color(0.95, 0.85, 0.35))
+	# v1.77 (G): RUNDENZAHL NUR EINMAL. Vorher stand hier zusaetzlich
+	# show_banner("WELLE %d") - der nicht-animierte Zwilling zur animierten
+	# Anzeige (show_round_banner, zaehlt hoch). Entfernt, weil doppelt.
+	print("[HUD][RUNDE] behalten=round_banner entfernt=wellen_banner+wave_label runde=%d" % round_no)
 	host.ui_manager.set_wave_icons(false, false)
-	host.ui_manager.update_wave_label(round_no, host.coins, false, -1.0, alive)
-	print("[WAVE][HUD] text=\"WELLE %d · MONSTER %d/%d · MÜNZEN %d\"" % [round_no, total - alive, total, host.coins])
+	print("[WAVE][HUD] runde=%d monster=%d/%d muenzen=%d (Anzeige kommt aus dem Rundenbanner)" % [
+		round_no, total - alive, total, host.coins])
 	SoundManager.play("levelup")     # Wellen-Start (Key: levelup)
 	# v1.42 (P4.3): fester Track je Runde
 	SoundManager.play_music_for_round(round_no, false)
@@ -192,9 +194,11 @@ func start_round() -> void:
 		host.ui_manager.show_banner(Loc.t(txt), Color(0.98, 0.42, 0.30))
 		print("[WAVE][BOSS] warnung=true runde=%d anzahl=%d typen=[%s]" % [
 			round_no, anzahl, _boss_typen_text(plan)])
-		# v1.46 (E5): Boss-Banner und Boss-Track im selben Frame.
-		SoundManager.play_music_for_round(round_no, true)
-		print("[MUSIK][BOSS] banner=true track=boss_1 runde=%d frame_gleich=true" % round_no)
+		# v1.70 (C3): Der Boss-Track startet NICHT mehr mit dem Banner. Vorher
+		# liefen Rundentrack (Zeile oben) und boss_1 im selben Frame - der
+		# Rundentrack wurde sofort weggeblendet, die Bossmusik lief die ganze
+		# Runde. Jetzt: Banner ja, Musik erst beim Spawn (siehe _spawn_bosses).
+		print("[MUSIK][BOSS] banner=true track=spaeter runde=%d grund=erst_bei_spawn" % round_no)
 	# v1.42 (P9.2): Biomwechsel ausschliesslich an der Rundengrenze
 	if host.has_method("_check_biome"):
 		host.call("_check_biome")
@@ -203,7 +207,7 @@ func start_round() -> void:
 		var cr = host.get("chal_run")
 		cr.on_round_started(round_no)
 		host.ui_manager.call("set_challenge_hud", str(cr.hud_text()))
-
+	_runden_fx(round_no)
 
 func _boss_typen_text(plan: Dictionary) -> String:
 	var out: Array = []
@@ -252,8 +256,12 @@ func _spawn_one_boss(btype: int, hp_ziel: float, gruppen: float, biom: bool) -> 
 	planned.append(boss)
 	alive += 1
 	total += 1
-	# v1.56 (K4): Boss-HP aus Balance (Referenz-DPS x Ziel-Killzeit der Stufe)
-	var hp: int = Balance.boss_hp(Rounds._balance_stufe(difficulty), biom)
+	# v1.56 (K4) / v1.69 (D1): Boss-HP aus der GEMESSENEN Spieler-DPS
+	var dps_gem: float = 0.0
+	if host.has_method("spieler_dps_gemessen"):
+		dps_gem = float(host.call("spieler_dps_gemessen"))
+	var st_bal_b: String = Rounds._balance_stufe(difficulty)
+	var hp: int = Balance.boss_hp_dps(dps_gem, st_bal_b, biom) if biom else Balance.mini_hp_dps(dps_gem, st_bal_b)
 	if hp <= 0:
 		hp = maxi(1, int(round(hp_ziel)))
 	boss.set("max_health", hp)
@@ -272,6 +280,9 @@ func _spawn_one_boss(btype: int, hp_ziel: float, gruppen: float, biom: bool) -> 
 	SoundManager.play("boss")
 	print("[WAVE][BOSS] runde=%d typ=%d name=%s mini=%s hp=%d hp_ziel=%.0f gruppen_hp=%.0f" % [
 		round_no, btype, nm, str(not biom), hp, hp_ziel, gruppen])
+	print("[BOSS][HP] art=%s runde=%d stufe=%s hp=%d dps_gemessen=%.2f killzeit_soll=%.0f killzeit_ist=%.1f" % [
+		"biom" if biom else "mini", round_no, st_bal_b, hp, dps_gem,
+		Balance.boss_kill_ziel(st_bal_b), Balance.killzeit(float(hp), dps_gem)])
 	return nm
 
 
@@ -296,8 +307,10 @@ func process_round(delta: float) -> void:
 			print("[BAL][PHASE] modus=runden nr=%d art=peak dauer=0.0 druck=%.2f" % [round_no, round_druck])
 	if spawning:
 		spawn_t += delta
-		# v1.41 (B3): Bosse 1,2 s nach dem Rundenstart (nach der Ankuendigung)
-		if boss_pending > 0 and not boss_spawned and spawn_t >= 1.2:
+		# v1.69 (D2): Telegraph wie im Endlos-Modus (2,0 s statt 1,2 s), damit
+		# der Boss nicht mitten in eine laufende Gruppe platzt.
+		var tel: float = Balance.RUNDEN_BOSS_TELEGRAPH
+		if boss_pending > 0 and not boss_spawned and spawn_t >= tel:
 			_spawn_pending_bosses()
 		# v1.56 (Spec K7/C3): Gleichzeitig-Grenze aus Balance.max_aktiv gilt auch
 		# in Runden. Vorher liefen in R1 alle 17 Gegner gleichzeitig auf den
@@ -307,11 +320,26 @@ func process_round(delta: float) -> void:
 		for mm in planned:
 			if is_instance_valid(mm) and not mm.is_queued_for_deletion():
 				lebend_jetzt += 1
+		# v1.69 (D2): Boss + volle Restgruppe gleichzeitig war der unfaireste
+		# Moment im Runden-Modus. Solange der Boss lebt, laufen keine neuen
+		# Gruppenmonster ein (Endlos macht das mit adds=0 genauso).
+		var boss_lebt: bool = false
+		if Balance.RUNDEN_BOSS_GRUPPEN_STOPP and not boss_spawned:
+			boss_lebt = false
+		if Balance.RUNDEN_BOSS_GRUPPEN_STOPP and boss_spawned and boss_pending > 0:
+			var cb = host.get("current_boss")
+			boss_lebt = cb != null and is_instance_valid(cb) and not cb.is_queued_for_deletion() \
+				and int(cb.get("current_health")) > 0
+		if boss_lebt:
+			# kein Nachschub, aber Schaden/Kontakt laufen weiter (siehe unten)
+			pass
 		# Gruppen laufen nacheinander ein: je Gruppe hoechstens ein Monster pro `gap`
 		for g in queue:
 			if int(g["left"]) <= 0:
 				continue
 			if lebend_jetzt >= grenze:
+				break
+			if boss_lebt:
 				break
 			if spawn_t >= float(g["next_t"]):
 				_spawn_one(int(g["type"]))
@@ -359,6 +387,20 @@ func process_round(delta: float) -> void:
 	if alive <= 0 and (Time.get_ticks_msec() - round_started_ms) > 90000:
 		print("[WAVE][WARNUNG] runde=%d notende nach 90 s (lebend=0)" % round_no)
 		_round_cleared()
+
+
+func boss_erholung(dauer: float) -> void:
+	# v1.69 (D2): Erholungsfenster nach einem Boss - kein Nachschub, Restgegner
+	# 40 % langsamer (process_round ruft _slow_all(0.6)). Wird vom Game-Manager
+	# beim Boss-Tod gerufen, damit Boss und Restgruppe nicht gleichzeitig druecken.
+	erholung_left = maxf(erholung_left, float(dauer))
+	erholung_done = true
+	var n: int = 0
+	for m in planned:
+		if is_instance_valid(m) and not m.is_queued_for_deletion():
+			n += 1
+	print("[BAL][ERHOLUNG] modus=runden nr=%d spawn=0 gegner_aktiv=%d dauer=%.1f art=nach_boss" % [
+		round_no, n, float(dauer)])
 
 
 func _karten_typ(mtype: int) -> int:
@@ -529,7 +571,8 @@ func on_kill(points: int, pos: Vector2 = Vector2.ZERO) -> int:
 	var c: int = Rounds.coins_per_points(points, round_no, difficulty)
 	host.coins += c
 	coins_round += c
-	host.ui_manager.update_wave_label(round_no, host.coins, false, -1.0, alive)
+	# v1.77 (G): kein zweiter Schreibpfad auf die Rundenzahl. update_wave_label()
+	# setzte "WELLE <n>" - die Zahl kommt ausschliesslich aus dem Rundenbanner.
 	return c
 
 
@@ -549,6 +592,10 @@ func _round_cleared() -> void:
 		str(max_alive <= Rounds.monster_cap(difficulty))])
 	var bonus: int = Rounds.round_bonus(round_no, difficulty)
 	host.coins += bonus
+	# v1.84 (S1): Im Handy-Shop-Modus hat jeder Sitz seine eigene Kasse. Der
+	# Rundenbonus landet beim Host-Sitz, die Kill-Muenzen beim jeweiligen Sitz.
+	if host.has_method("mp_aktiv") and bool(host.call("mp_aktiv")):
+		host.call("mp_shop_phase_starten")
 	print("[WAVE][ECO] runde=%d kills=%d muenzen=+%d bonus=+%d gesamt=%d" % [
 		round_no, killed, coins_round, bonus, host.coins])
 	print("[WAVE][BANNER] runde=%d text=\"WELLE %d BESIEGT\"" % [round_no, round_no])
@@ -570,7 +617,7 @@ func _round_cleared() -> void:
 	_grace_check()
 	_roll_offer()
 	host.ui_manager.set_wave_icons(true, true)
-	host.ui_manager.update_wave_label(round_no, host.coins, true, -1.0, 0)
+	# v1.77 (G): kein zweiter Schreibpfad auf die Rundenzahl (siehe on_kill).
 
 
 func _grace_check() -> void:
@@ -610,6 +657,11 @@ func _roll_offer() -> void:
 
 
 func set_shop_open(open: bool) -> void:
+	# v1.84 (S4): Im Handy-Shop-Modus wird der Runden-Shop NICHT pausiert -
+	# der Bildschirm zeigt weiter das Spiel, die Handys kaufen.
+	if host.has_method("mp_aktiv") and bool(host.call("mp_aktiv")):
+		print("[SHOP][PAUSE] global=false quelle=runden_shop offen=%s wellenuhr=weiter" % str(open))
+		return
 	host.get_tree().paused = open
 	print("[WAVE][UI] shop_pause=%s" % str(open))
 
@@ -678,3 +730,42 @@ func buy_skill(id: String, preis: int) -> bool:
 		float(host.player.cooldown_mult) if is_instance_valid(host.player) else 1.0,
 		float(host.player.damage_mult) if is_instance_valid(host.player) else 1.0])
 	return true
+
+
+func _runden_fx(nr: int) -> void:
+	# v1.63 (Block I): Banner-Animation, Bildschirm-Effekt bei schweren Runden,
+	# Drama in der letzten Runde. Effekte nur, wenn die Einstellung es erlaubt.
+	var uim = host.ui_manager
+	var hf: float = Rounds.hp_mult(nr, difficulty)
+	var boss_runde: bool = Rounds.boss_count(nr) > 0
+	var schwer: bool = hf >= 1.4 or boss_runde
+	var letzte: bool = false
+	var ziel_runden: int = Rounds.ROUND_COUNT
+	var cr = host.get("chal_run")
+	if bool(host.get("chal_active")) and cr != null:
+		ziel_runden = int(cr.runden_max)
+	letzte = nr >= ziel_runden
+	var fx_an: bool = bool(host.get("bildschirm_effekte"))
+	if uim != null and uim.has_method("show_round_banner"):
+		uim.call("show_round_banner", nr, 0.50, letzte)
+	print("[RUNDEN][BANNER] runde=%d animation=slide dauer=0.50 letzte=%s" % [nr, str(letzte)])
+	if schwer:
+		if fx_an and uim != null and uim.has_method("screen_fx"):
+			uim.call("screen_fx", "shake+vig", 0.25)
+			print("[RUNDEN][FX] runde=%d art=shake+vig dauer=0.25" % nr)
+		else:
+			print("[RUNDEN][FX] runde=%d shake=false (einstellung)" % nr)
+	if letzte:
+		print("[RUNDEN][LETZTE] runde=%d drama=true" % nr)
+		if fx_an and uim != null and uim.has_method("screen_fx"):
+			uim.call("screen_fx", "letzte", 0.6)
+		if uim != null and uim.has_method("show_banner"):
+			uim.call("show_banner", "LETZTE RUNDE", Color(1.0, 0.35, 0.30))
+		if SoundManager.has_method("play_music_for_round"):
+			SoundManager.play_music_for_round(nr, true)
+		Engine.time_scale = 0.55
+		var tw = host.create_tween()
+		tw.tween_interval(0.6)
+		tw.tween_callback(func():
+			Engine.time_scale = 1.0
+			print("[RUNDEN][LETZTE] zeitlupe_ende=true scale=1.00"))

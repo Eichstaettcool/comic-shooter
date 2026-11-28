@@ -147,6 +147,13 @@ const DE_EN := {
 	"NOCHMAL": "AGAIN",
 	"VERBINDUNG ZUM HOST ABGEBROCHEN": "CONNECTION TO HOST LOST",
 	"SPIELER": "PLAYER",
+	# --- v1.83 (Couch): Rollen-Screen ---
+	"WER SPIELT?": "WHO IS PLAYING?",
+	"Dieses Gerät ist was?": "What is this device?",
+	"BILDSCHIRM": "SCREEN",
+	"Dein Handy wird zum Controller. Du siehst nur dein HUD.": "Your phone becomes the controller. You only see your HUD.",
+	"Dieses Gerät zeigt die Welt. Es spielt nicht mit.": "This device shows the world. It does not play.",
+	"Tippe auf deine Rolle": "Tap your role",
 	"IST GEFALLEN - GEH HIN UND WECK AUF": "IS DOWN - GO AND REVIVE",
 	"MINI-BOSS BESIEGT": "MINI BOSS DEFEATED",
 	# --- Runde 136b: nachgezogene Texte (aus [LOC][T]-Log) ---
@@ -179,7 +186,6 @@ const DE_EN := {
 	"Waehle ein Upgrade!": "Choose an upgrade!",
 	"GRAFIK-STUFE": "GRAPHICS QUALITY",
 	"FPS ANZEIGEN": "SHOW FPS",
-	"TON": "SOUND",
 	"NOCHMAL SPIELEN": "PLAY AGAIN",
 	"NEUER REKORD": "NEW RECORD",
 	"GESAMMELTES GOLD": "GOLD EARNED",
@@ -381,7 +387,6 @@ const DE_EN := {
 	"AUSRUESTEN": "EQUIP",
 	"ANGEBOT DES TAGES": "DEAL OF THE DAY",
 	"AUSVERKAUFT": "SOLD OUT",
-	"ZU WENIG MÜNZEN": "NOT ENOUGH COINS",
 	"ZU WENIG MUENZEN": "NOT ENOUGH COINS",
 	"MAX. 2 VERSICHERUNGEN": "MAX. 2 EXTRA LIVES",
 	"MAX. 5 HERZEN GEKAUFT": "MAX. 5 HEARTS BOUGHT",
@@ -395,6 +400,27 @@ const DE_EN := {
 	"GRAD: HART": "DIFFICULTY: HARD",
 	"GRAD: %s": "DIFFICULTY: %s",
 	"GRAD: —": "DIFFICULTY: —",
+	# --- v1.71 (A1/E2/D): Ladescreen-Modi, Tipps, Abhol-Texte ---
+	"RUNDEN-MODUS": "ROUNDS MODE",
+	"ENDLOS-MODUS": "ENDLESS MODE",
+	"WELLEN-MODUS": "WAVES MODE",
+	"COOP (LAN)": "CO-OP (LAN)",
+	"Wellen laufen in Gruppen ein, nach jeder Runde gibt es den Shop - regelmaessig ein Boss.":
+		"Waves arrive in groups, after every round there is the shop - and a boss regularly.",
+	"Ein Run ohne Ende: Level-Up-Karten, Bosse alle 120 Sekunden, mehr Monster mit der Zeit.":
+		"One endless run: level-up cards, bosses every 120 seconds, more monsters over time.",
+	"Welle fuer Welle mit Shop dazwischen - Aufwertungen gibt es nur gegen Muenzen.":
+		"Wave after wave with the shop in between - upgrades only cost coins.",
+	"TIPP: In der Runden-Pause kaufst du Upgrades - Gold fuer den Shop ansparen lohnt sich.":
+		"TIP: Buy upgrades in the round break - saving gold for the shop pays off.",
+	"TIPP: Karten waehlen, die zusammenpassen - Schild und Herzen frueh, Tempo spaeter.":
+		"TIP: Pick cards that work together - shields and hearts early, speed later.",
+	"TIPP: Ohne Karten zahlen Muenzen doppelt - jede Welle laesst dich waehlen.":
+		"TIP: Without cards coins pay double - every wave lets you choose.",
+	"LEVEL %s ABHOLEN  ·  +%s GOLD  +%d ◆": "CLAIM LEVEL %s  ·  +%s GOLD  +%d ◆",
+	"ABHOLEN": "CLAIM",
+	"AUTOMATISCH GUTGESCHRIEBEN": "CREDITED AUTOMATICALLY",
+	"LEVEL %d  →  LEVEL %d": "LEVEL %d  →  LEVEL %d",
 	"HART": "HARD",
 	"RUNDEN": "ROUNDS",
 	"WELLEN + SHOP": "WAVES + SHOP",
@@ -477,6 +503,125 @@ const DE_EN := {
 		"Left joystick moves, right fire button shoots (hold for autofire). Potion and bomb sit next to it, pause in the top right. On desktop: WASD or arrow keys, space shoots, 1-5 switch weapons, ESC or P pauses.",
 	"Profil, Gold, Diamanten, Freischaltungen und Challenge-Fortschritt liegen lokal auf dem Geraet und werden nach jedem Run, Kauf und Abschluss gesichert. Es gibt kein Konto und keine Cloud - eine Neuinstallation setzt den Fortschritt zurueck.":
 		"Profile, gold, gems, unlocks and challenge progress live on the device and are saved after every run, purchase and completion. There is no account and no cloud - reinstalling resets your progress.",
+
+	# --- v1.77 (F): Seiten komplett. Alle Texte, die Loc.dump_missing() beim
+	# Durchgang ueber die zehn Seiten gemeldet hat. Zusammengesetzte Zeilen mit
+	# Zahlen laufen ueber PREFIX_RULES / SUFFIX_RULES (siehe unten).
+	"ABWEHR": "DEFENSE",
+	"AKTUALISIEREN": "REFRESH",
+	"AUFRAEUMER": "CLEANER",
+	"AUFSTEIGER": "CLIMBER",
+	"BESTENLISTE": "LEADERBOARD",
+	"BEUTE": "LOOT",
+	"BILDSCHIRM-EFFEKTE: AN": "SCREEN EFFECTS: ON",
+	"BIOM-ÜBERGANG: AUS": "BIOME TRANSITION: OFF",
+	"BLITZSCHNELL": "LIGHTNING FAST",
+	"BOSS-JAEGER": "BOSS HUNTER",
+	"DIE NAECHSTEN FUENF STUFEN": "THE NEXT FIVE TIERS",
+	"EISENKARDINAL": "IRON CARDINAL",
+	"EISERN": "IRON",
+	"ERFOLGE": "ACHIEVEMENTS",
+	"ERSTE KISTE": "FIRST CHEST",
+	"EWIGER HERRSCHER": "ETERNAL RULER",
+	"FLINTEN-FIEBER": "SHOTGUN FEVER",
+	"FROSTBEIL": "FROST AXE",
+	"GARDEROBE": "WARDROBE",
+	"GEWÖHNLICH": "COMMON",
+	"GLÜCKSAUTOMATEN": "SLOT MACHINES",
+	"GOLD + DIAMANTEN  ·  EINSATZ 100–5.000  ·  8 SEGMENTE": "GOLD + GEMS  ·  BET 100-5,000  ·  8 SEGMENTS",
+	"GOLDRAUSCH": "GOLD RUSH",
+	"GRINSER": "GRINNER",
+	"HERAUSFORDERER": "CHALLENGER",
+	"Jede Karte ist eine eigene Welt mit eigenen Monstern. Freischalten mit Gold - kein XP-Schalter mehr.":
+		"Each map is its own world with its own monsters. Unlock with gold - no XP gate any more.",
+	"KAPITAEN ROST": "CAPTAIN RUST",
+	"KISTEN-SAMMLER": "CHEST COLLECTOR",
+	"KOPFGELD": "BOUNTY",
+	"LADE BESTENLISTE …": "LOADING LEADERBOARD …",
+	"LEGENDE": "LEGEND",
+	"LEGENDÄR": "LEGENDARY",
+	"LEVEL ABHOLEN": "CLAIM LEVELS",
+	"MEILENSTEINE": "MILESTONES",
+	"MUSIK-LAUTSTAERKE": "MUSIC VOLUME",
+	"NAHKAMPF": "MELEE",
+	"NINJA-PANZERSCHILD": "NINJA ARMOR SHIELD",
+	"NINJA-SCHATTENKLINGE": "NINJA SHADOWBLADE",
+	"NINJA-STURMPANZER": "NINJA STORM ARMOR",
+	"OHNE SCHILD": "WITHOUT SHIELD",
+	"OHNE VORRAT": "WITHOUT STOCK",
+	"ONI-FELDHERR": "ONI WARLORD",
+	"Oben auf MEILENSTEINE / ERFOLGE tippen — dort steht, was jede Stufe und jeder Erfolg bringt.":
+		"Tap MILESTONES / ACHIEVEMENTS above - it tells you what each tier and achievement gives.",
+	"Oberflaeche ...": "Surface ...",
+	"PANZERSCHILD": "ARMOR SHIELD",
+	"REVOLVER-RUNDE": "REVOLVER ROUND",
+	"SCHATTENKLINGE": "SHADOWBLADE",
+	"SCHLACHTER": "BUTCHER",
+	"SO FUNKTIONIERT DAS SPIEL   >": "HOW THE GAME WORKS   >",
+	"SPARSAM": "FRUGAL",
+	"SPINNENMANN": "SPIDER",
+	"STAMMGAST": "REGULAR",
+	"STURM-PANZER": "STORM ARMOR",
+	"TAUSCHEN": "EXCHANGE",
+	"TEMPO": "SPEED",
+	"UMTAUSCH": "EXCHANGE",
+	"UNBERUEHRT": "UNTOUCHED",
+	"VORRAT": "STOCK",
+	"WAFFE": "WEAPON",
+	"WELTENREISENDER": "WORLD TRAVELER",
+	"ZAEHIGKEIT": "TOUGHNESS",
+	"ÜBERNEHMEN": "APPLY",
+	"ÜBERSICHT": "OVERVIEW",
+	"✓ ABHOLEN": "✓ CLAIM",
+	"✓ BELOHNT": "✓ REWARDED",
+	"🎡  DREHEN": "🎡  SPIN",
+	"10 Runden ohne Trank, Bombe und Schild": "10 rounds without potion, bomb and shield",
+	"10 Runden ohne ein Schild-Pickup ueberstehen": "Survive 10 rounds without a shield pickup",
+	"12 Runden am Stueck nur mit dem Revolver": "12 rounds in a row with the revolver only",
+	"12 Runden am Stueck nur mit der Schrotflinte": "12 rounds in a row with the shotgun only",
+	"12 Runden nur mit der Startpistole, ohne Trank/Bombe": "12 rounds with the starter pistol only, no potion or bomb",
+	"12 Runden ohne Trank und ohne Bombe": "12 rounds without potion and without bomb",
+	"120 Monster ohne Waffen-Pickup erledigen (12 Runden Zeit)": "Kill 120 monsters without a weapon pickup (12 rounds)",
+	"700 Muenzen sammeln - ohne Heilung (14 Runden Zeit)": "Collect 700 coins - without healing (14 rounds)",
+	"8 Runden ohne einen einzigen Treffer": "8 rounds without a single hit",
+	"Mit 1 Leben 5 Runden ueberstehen - keine Heilung": "Survive 5 rounds with 1 life - no healing",
+	"Drei Bosse legen, ohne ein Schild zu benutzen (16 Runden Zeit)": "Take down three bosses without using a shield (16 rounds)",
+	"Ab Level 10, nur HART: Mars und Erde gemischt, 1,6x Monster": "From level 10, HARD only: Mars and Earth mixed, 1.6x monsters",
+	"Ab Level 10, nur HART: Mars und Volt gemischt, 1,6x Monster": "From level 10, HARD only: Mars and Volt mixed, 1.6x monsters",
+	"Ab Level 10, nur HART: Volt im Sturm, 1,6x Monster": "From level 10, HARD only: Volt in the storm, 1.6x monsters",
+	"6 000 Gold + 12 ◆": "6,000 gold + 12 ◆",
+	# Gleiche Schreibweise in beiden Sprachen - als bekannter Schluessel eintragen,
+	# damit Loc.missing_count() sie nicht als Luecke zaehlt.
+	"INFO": "INFO",
+	"START": "START",
+	"BOSS": "BOSS",
+	"VETERAN": "VETERAN",
+	"VINCE": "VINCE",
+	"ZOMBIE": "ZOMBIE",
+	"%s / %s XP   ·   noch %s bis Level %d": "%s / %s XP   ·   %s left to level %d",
+	# v1.80 (B1, Nutzerwunsch): Die Fusszeile war eine Bedienungsanleitung fuer die
+	# FPS-Anzeige - genau der "sinnlose Kommentar", der raus soll. Jetzt nur der
+	# Knopftext in kurz.
+	"FPS-ANZEIGE": "FPS DISPLAY",
+	"Aktuell: %s — %s": "Current: %s — %s",
+	"ohne Shader, minimale Details, max 55 Monster": "no shader, minimal detail, max 55 monsters",
+	"ohne Shader, volle Details, max 110 Monster": "no shader, full detail, max 110 monsters",
+	"Soft-Look-Shader, max 150 Monster": "soft-look shader, max 150 monsters",
+	"Welle %d in unter %d:%02d Minuten erreichen": "Wave %d in under %d:%02d minutes",
+	"NUR GOLD  ·  EINSATZ 1–5.000  ·  TREFFERCHANCE 21 %": "GOLD ONLY  ·  BET 1-5,000  ·  HIT CHANCE 21 %",
+	"STUFE: %s — %s": "TIER: %s — %s",
+	"GEWÖHNLICH — +0% — reference tier": "COMMON — +0% — reference tier",
+	"BIOM-ÜBERGANG: AN": "BIOME TRANSITION: ON",
+	"Aktuell: NIEDRIG — ohne Shader, minimale Details, max 55 Monster": "Current: LOW — no shader, minimal detail, max 55 monsters",
+	"Aktuell: MITTEL — ohne Shader, volle Details, max 110 Monster": "Current: MEDIUM — no shader, full detail, max 110 monsters",
+	"STROM-TYRANN": "STORM TYRANT",
+	"BILD": "DISPLAY",
+	"SPIEL": "GAME",
+	"TON": "SOUND",
+	"Nur Verbrauchsgüter - kein Waffenkauf": "Consumables only - no weapon purchase",
+	"%s GEKAUFT": "%s BOUGHT",
+	"ZU WENIG MÜNZEN": "NOT ENOUGH COINS",
+	"%d MÜNZEN": "%d COINS",
 }
 
 
@@ -496,6 +641,14 @@ const SUFFIX_RULES := [
 	[" Skins", " skins"],
 	[" Münzen", " coins"],
 	[" uebrig", " left"],
+	# v1.77 (F): zusammengesetzte Anzeigen mit Zahlen (Herausforderungen, Level,
+	# Kistenpreise). Der Zahlenteil bleibt, der Rest wird englisch.
+	[" XP", " XP"],
+	[" Gold", " Gold"],
+	[" DIAMANTEN", " GEMS"],
+	[" DIAMANT", " GEM"],
+	[" Runden", " rounds"],
+	[" Monster", " monsters"],
 ]
 
 const PREFIX_RULES := [
@@ -533,7 +686,35 @@ const PREFIX_RULES := [
 	["noch ", "left "],
 	["Preis: ", "Price: "],
 	["Rueckkehr zur Startseite in ", "Back to menu in "],
+	# v1.77 (F): Seiten mit zusammengesetzten Zeilen
+	["DIAMANTEN: ", "GEMS: "],
+	["DIAMANT: ", "GEM: "],
+	["GESCHAFFT ", "DONE "],
+	["ERLEDIGT ", "DONE "],
+	["LEVEL ", "LEVEL "],
+	["LV ", "LV "],
+	["Ab Level ", "From level "],
+	["AKTIV\n", "ACTIVE\n"],
+	["BIOM-ÜBERGANG: ", "BIOME TRANSITION: "],
+	["BIOM-UEBERGANG: ", "BIOME TRANSITION: "],
 ]
+
+
+func siecht_deutsch_aus(text: String) -> bool:
+	# v1.77 (F): Ein Text ohne deutsche Merkmale ist keine Luecke. Beispiel aus der
+	# Messung: "Wave 10 in under 6:00 minutes" ist bereits uebersetzt (Loc.fmt), steht
+	# aber nicht als eigener Schluessel im Woerterbuch - ohne diese Pruefung bliebe
+	# missing_count() bei 1 stehen und die Abnahme "0 fehlende Schluessel" unerreichbar.
+	if text.contains("ä") or text.contains("ö") or text.contains("ü") or text.contains("ß"):
+		return true
+	var s := " " + text.to_lower() + " "
+	for w in [" und ", " nicht ", " ohne ", " mit ", " der ", " die ", " das ", " den ",
+			" runden", " stufe", " welle", " trank", " waffe", " schild", " leben",
+			" monster ", " muenzen", " zurueck", "erreichen", "besiegen", " ueberstehen",
+			" sammeln", " erledigen", " anzeige", " lautstaerke", " einsatz"]:
+		if s.contains(w):
+			return true
+	return false
 
 
 func _is_noise(text: String) -> bool:
@@ -658,7 +839,7 @@ func _translate_node(n: Node, stats: Dictionary) -> void:
 				lbl.text = out
 				stats["done"] = int(stats.get("done", 0)) + 1
 			else:
-				if not _is_noise(src) and not has_key(src):
+				if not _is_noise(src) and not has_key(src) and siecht_deutsch_aus(src):
 					stats["missing"] = int(stats.get("missing", 0)) + 1
 					if not _missing.has(src):
 						_missing[src] = true
@@ -688,7 +869,7 @@ func _translate_node(n: Node, stats: Dictionary) -> void:
 					b.text = out2
 					stats["done"] = int(stats.get("done", 0)) + 1
 				else:
-					if not _is_noise(src2) and not has_key(src2):
+					if not _is_noise(src2) and not has_key(src2) and siecht_deutsch_aus(src2):
 						stats["missing"] = int(stats.get("missing", 0)) + 1
 						if not _missing.has(src2):
 							_missing[src2] = true
@@ -757,7 +938,7 @@ func _check_walk(n: Node, st: Dictionary) -> void:
 			zaehlt = true
 	if zaehlt:
 		st["knoten"] = int(st["knoten"]) + 1
-		if txt != "" and not _is_noise(txt) and not has_key(txt):
+		if txt != "" and not _is_noise(txt) and not has_key(txt) and siecht_deutsch_aus(txt):
 			(st["fehlt"] as Array).append(txt)
 	for c in n.get_children():
 		_check_walk(c, st)

@@ -20,106 +20,351 @@ var flower_tex: ImageTexture = null
 # --- Biome (Agenda G4): Palette + Deko je Biom ---
 var _ground_cache: Dictionary = {}       # Runde 35b: Boden-Bilder cachen (Ladezeit)
 
+# v1.77 (B): Kachelfugen im BODENBILD. Seit v1.89 (A7-S1) liegen die Werte
+# in map/kachel_werte.gd (KachelWerte) - hier nur Alias-Namen, eine Quelle je Datum.
+const KACHEL_KANTE := KachelWerte.KACHEL_KANTE
+const KACHEL_FEIN_KANTE := KachelWerte.KACHEL_FEIN_KANTE
+const KACHEL_FUGE_EIGEN := KachelWerte.KACHEL_FUGE_EIGEN
+const KACHEL_DELTA := KachelWerte.KACHEL_DELTA
+const KACHEL_MISCH := KachelWerte.KACHEL_MISCH
+const KACHEL_FEIN_DELTA := KachelWerte.KACHEL_FEIN_DELTA
+const KACHEL_FEIN_MISCH := KachelWerte.KACHEL_FEIN_MISCH
+const KACHEL_VAR := KachelWerte.KACHEL_VAR
+
+# v1.89 (A7-S1): Paletten je Biom in map/biom_<id>.gd (BiomVolt, BiomErde, ...).
 const BIOMES := {
-	# Runde 35: Elektro-Welt - dunkles Stahlblau mit gelben Energieleitungen
-	"volt": {
-		"light": Color(0.27, 0.30, 0.45), "dark": Color(0.17, 0.19, 0.30),
-		"grid": Color(0.45, 0.50, 0.70, 0.22),
-		"speck_a": Color(0.55, 0.60, 0.80, 0.50), "speck_b": Color(0.98, 0.86, 0.30, 0.45),
-		"plant": Color(0.60, 0.66, 0.85, 0.80),
-		"flower_a": Color(1.0, 0.85, 0.25), "flower_b": Color(0.55, 0.90, 1.0),
-		"tree": "volt_pylon", "rock": "volt_capacitor"
-	},
-	"meadow": {
-		"light": Color(0.60, 0.85, 0.50), "dark": Color(0.45, 0.70, 0.35),
-		"grid": Color(0.25, 0.45, 0.20, 0.20),
-		"speck_a": Color(0.30, 0.55, 0.28, 0.55), "speck_b": Color(0.75, 0.95, 0.60, 0.45),
-		"plant": Color(0.20, 0.45, 0.18, 0.85),
-		"flower_a": Color(1.0, 0.45, 0.60), "flower_b": Color(1.0, 0.90, 0.30),
-		"tree": "tree", "rock": "rock"
-	},
-	"desert": {
-		"light": Color(0.93, 0.82, 0.55), "dark": Color(0.84, 0.72, 0.45),
-		"grid": Color(0.55, 0.42, 0.20, 0.18),
-		"speck_a": Color(0.75, 0.62, 0.35, 0.55), "speck_b": Color(1.0, 0.95, 0.75, 0.45),
-		"plant": Color(0.45, 0.55, 0.25, 0.85),
-		"flower_a": Color(0.95, 0.55, 0.25), "flower_b": Color(0.90, 0.85, 0.55),
-		"tree": "cactus", "rock": "rock_desert"
-	},
-	"ice": {
-		"light": Color(0.80, 0.90, 0.98), "dark": Color(0.66, 0.80, 0.94),
-		"grid": Color(0.35, 0.55, 0.75, 0.18),
-		"speck_a": Color(0.92, 0.97, 1.0, 0.60), "speck_b": Color(0.60, 0.78, 0.95, 0.45),
-		"plant": Color(0.40, 0.62, 0.75, 0.85),
-		"flower_a": Color(1.0, 1.0, 1.0), "flower_b": Color(0.75, 0.92, 1.0),
-		"tree": "pine", "rock": "ice_rock"
-	},
-	"lava": {
-		"light": Color(0.32, 0.22, 0.24), "dark": Color(0.24, 0.16, 0.18),
-		"grid": Color(0.55, 0.22, 0.15, 0.25),
-		"speck_a": Color(0.55, 0.20, 0.12, 0.55), "speck_b": Color(1.0, 0.55, 0.15, 0.45),
-		"plant": Color(0.45, 0.18, 0.12, 0.85),
-		"flower_a": Color(1.0, 0.50, 0.15), "flower_b": Color(0.95, 0.75, 0.25),
-		"tree": "dead_tree", "rock": "lava_rock"
-	},
-	"mars": {
-		"light": Color(0.74, 0.38, 0.28), "dark": Color(0.58, 0.27, 0.20),
-		"grid": Color(0.35, 0.12, 0.08, 0.25),
-		"speck_a": Color(0.45, 0.18, 0.12, 0.55), "speck_b": Color(0.95, 0.62, 0.42, 0.40),
-		"plant": Color(0.50, 0.24, 0.16, 0.85),
-		"flower_a": Color(1.0, 0.55, 0.25), "flower_b": Color(0.85, 0.35, 0.20),
-		"tree": "mars_rock", "rock": "mars_crater"
-	},
-	"jungle": {
-		"light": Color(0.26, 0.54, 0.28), "dark": Color(0.16, 0.40, 0.20),
-		"grid": Color(0.10, 0.28, 0.12, 0.25),
-		"speck_a": Color(0.14, 0.38, 0.16, 0.55), "speck_b": Color(0.55, 0.85, 0.40, 0.40),
-		"plant": Color(0.10, 0.35, 0.14, 0.90),
-		"flower_a": Color(1.0, 0.75, 0.20), "flower_b": Color(0.95, 0.35, 0.65),
-		"tree": "palm", "rock": "bush"
-	}
+	"volt": BiomVolt.PALETTE, "meadow": BiomErde.PALETTE, "desert": BiomDesert.PALETTE,
+	"ice": BiomIce.PALETTE, "lava": BiomLava.PALETTE, "mars": BiomMars.PALETTE,
+	"jungle": BiomJungle.PALETTE
 }
 
-const SEASON_TINT := {
-	"": Color(1, 1, 1),
-	"spring": Color(1.00, 1.04, 0.98),
-	"summer": Color(1.14, 1.04, 0.66),
-	"autumn": Color(1.20, 0.86, 0.52),
-	"winter": Color(1.00, 1.00, 1.00)
-}
-# Misch-Anteil Richtung Schneefarbe (Multiply kann nicht aufhellen)
-const SEASON_MIX := { "": 0.0, "spring": 0.0, "summer": 0.0, "autumn": 0.0, "winter": 0.62, "mars_winter": 0.55 }
-const SEASON_MIX_COLOR := { "": Color(1, 1, 1), "spring": Color(1, 1, 1), "summer": Color(1, 1, 1),
-	"autumn": Color(1, 1, 1), "winter": Color(0.93, 0.96, 1.0) }
+# v1.89 (A7-S1): Jahreszeit-Tabellen in map/biom_seasons.gd (BiomSeasons);
+# Volt-/Mars-Zustaende aus ihren Biom-Modulen hier zusammengefuehrt.
+const SEASON_TINT := BiomSeasons.TINT
+const SEASON_MIX := BiomSeasons.MIX
+const SEASON_MIX_COLOR := BiomSeasons.MIX_COLOR
 const SEASON_OBST := {
-	"": Color(1, 1, 1),
-	"spring": Color(1.05, 1.12, 1.05),
-	"summer": Color(1.06, 1.00, 0.70),
-	"autumn": Color(1.18, 0.78, 0.42),
-	"winter": Color(0.80, 0.88, 1.00),
-	# Runde 38: die Elektro-Welt-Jahreszeiten
-	"sturm": Color(0.86, 0.94, 1.18),      # Gewitter: kuehl-blaues Flackern
-	"ueberlast": Color(1.24, 0.72, 0.60),   # Ueberlast: gluehend rot
-	"blackout": Color(0.52, 0.54, 0.72),    # Blackout: dunkel und kalt
-	"nebel": Color(0.92, 0.96, 0.98)        # Nebel: milchig
+	"": BiomSeasons.OBST_LEER, "spring": BiomSeasons.OBST_FRUEHLING,
+	"summer": BiomSeasons.OBST_SOMMER, "autumn": BiomSeasons.OBST_HERBST,
+	"winter": BiomSeasons.OBST_WINTER,
+	"sturm": BiomVolt.OBST_STURM, "ueberlast": BiomVolt.OBST_UEBERLAST,
+	"blackout": BiomVolt.OBST_BLACKOUT, "nebel": BiomVolt.OBST_NEBEL,
+	"klar": BiomMars.OBST_KLAR, "staub": BiomMars.OBST_STAUB,
+	"daemmerung": BiomMars.OBST_DAEMMERUNG
 }
 
 var season_id: String = ""
 
-func set_season(sid: String) -> void:
+# v1.63 (C1/C2): Uebergang beim Jahreszeit-Wechsel - 0,6 s Farb-Mix statt harter
+# Austausch. Das alte Bodenbild bleibt als Kopie liegen und blendet aus.
+const BIOM_FADE_S := 0.6
+var _fade_sprite: Sprite2D = null
+var _fade_tween: Tween = null
+
+func set_season(sid: String, uebergang: bool = true) -> void:
+	var _t0: int = Time.get_ticks_msec()
+	var von: String = season_id
+	# Altes Bodenbild sichern, bevor rebuild_visuals() die Textur tauscht
+	var alt_tex: Texture2D = null
+	var alt_scale: Vector2 = Vector2.ONE
+	var alt_pos: Vector2 = Vector2.ZERO
+	if base_sprite != null and is_instance_valid(base_sprite) and base_sprite.texture != null:
+		alt_tex = base_sprite.texture
+		alt_scale = base_sprite.scale
+		alt_pos = base_sprite.position
+	# v1.80: Ohne Uebergang (Run-Start) darf kein alter Fade liegen bleiben - sonst
+	# liegt das Bodenbild der VORIGEN Karte halbtransparent ueber dem neuen und der
+	# Mars sieht grau aus, obwohl [BODEN][PIXEL] rot meldet (#b35a43).
+	if not uebergang:
+		if _fade_sprite != null and is_instance_valid(_fade_sprite):
+			_fade_sprite.queue_free()
+			print("[SEASON][FADE] abgebrochen=true grund=kein_uebergang")
+		_fade_sprite = null
 	season_id = sid
-	# Baum-Textur je Jahreszeit: Sommer schuetter, Winter nackt
-	var ty := str(BIOMES.get(biome_id, BIOMES["meadow"]).get("tree", "tree"))
-	if biome_id == "jungle":
-		ty = "dead_tree" if sid == "winter" else ("bush" if sid == "summer" else "palm")
+	# v1.72 (A1): KEIN Texturtausch und keine neuen Nodes mehr. Vorher bekam
+	# JEDER Baum EINE Jahreszeit-Textur ("dead_tree"/"bush"/"palm") bei
+	# unveraenderter Scale. Im Dschungel stehen vier Baumarten mit Scale
+	# 0,42..1,55 und unterschiedlicher Pixelhoehe - nach dem Wechsel waren
+	# alle Baeume gleich gross und kleiner als vorher ("Baeume werden kleiner").
+	# Angepasst wird jetzt ausschliesslich die Farbe (modulate).
+	var tint: Color = _season_prop_tint(sid)
+	var schnee: float = _season_snow(sid)
+	_season_material().set_shader_parameter("snow", schnee)
+	var props: int = 0
+	var geaendert: int = 0
+	var refs: Array = []          # Indizes der ersten 10 Baeume (Belegmessung)
+	var ids_alt: Array = []
+	var sc_alt: Array = []
+	var tex_alt: Array = []
 	for i in range(obstacles.size()):
 		var spr = obstacles[i]
 		if not is_instance_valid(spr) or not (spr is Sprite2D):
 			continue
-		if i < obstacle_kinds.size() and str(obstacle_kinds[i]) == "tree":
-			spr.texture = TextureManager.get_texture(ty)
-		spr.modulate = SEASON_OBST.get(sid, Color(1, 1, 1))
+		props += 1
+		if refs.size() < 10 and i < obstacle_kinds.size() and str(obstacle_kinds[i]) == "tree":
+			refs.append(i)
+			ids_alt.append(spr.get_instance_id())
+			sc_alt.append((spr as Sprite2D).scale)
+			tex_alt.append(str((spr as Sprite2D).texture.resource_path) if (spr as Sprite2D).texture != null else "?")
+		_style_prop(spr as Sprite2D, sid)
+		geaendert += 1
 	rebuild_visuals()
+	# Props blenden statt springen: EIN paralleler Tween statt n Einzel-Tweens
+	if geaendert > 0 and _hat_uebergang():
+		var tw2: Tween = create_tween().set_parallel(true)
+		for i2 in range(obstacles.size()):
+			var s3 = obstacles[i2]
+			if not is_instance_valid(s3) or not (s3 is Sprite2D):
+				continue
+			(s3 as Sprite2D).modulate.a = 0.0
+			tw2.tween_property(s3, "modulate:a", 1.0, BIOM_FADE_S)
+	else:
+		for i3 in range(obstacles.size()):
+			var s4 = obstacles[i3]
+			if is_instance_valid(s4) and (s4 is Sprite2D):
+				(s4 as Sprite2D).modulate.a = 1.0
+	# v1.73 (A6): Schattenfarbe dem neuen Zustand nachziehen (Winter -> kuehl).
+	style_shadows()
+
+	# --- Beleg: Identitaet, Scale und Textur der 10 Referenzbaeume ---
+	var id_gleich: int = 0
+	var sc_gleich: int = 0
+	var tex_gleich: int = 0
+	for j in range(refs.size()):
+		var s5 = obstacles[refs[j]]
+		if not is_instance_valid(s5) or not (s5 is Sprite2D):
+			continue
+		var gleich_id: bool = s5.get_instance_id() == int(ids_alt[j])
+		var gleich_sc: bool = (s5 as Sprite2D).scale.is_equal_approx(sc_alt[j])
+		var tp: String = str((s5 as Sprite2D).texture.resource_path) if (s5 as Sprite2D).texture != null else "?"
+		var gleich_tex: bool = tp == str(tex_alt[j])
+		if gleich_id:
+			id_gleich += 1
+		if gleich_sc:
+			sc_gleich += 1
+		if gleich_tex:
+			tex_gleich += 1
+		print("[SEASON][TINT] idx=%d prop=%s scale_alt=%.3f scale_neu=%.3f gleich=%s id_gleich=%s tex_gleich=%s" % [
+			int(refs[j]), tp.get_file(), (sc_alt[j] as Vector2).y, (s5 as Sprite2D).scale.y,
+			str(gleich_sc), str(gleich_id), str(gleich_tex)])
+	# --- Boden-Uebergang (Kopie blendet aus) ---
+	# v1.74 (A3/A4): Drei Sperren gegen den Dauer-Schleier:
+	#   1. `uebergang=false` beim Kartenaufbau (Run-Start/Coop): dort gibt es
+	#      nichts zu ueberblenden, die Kopie lag aber ueber der neuen Karte.
+	#   2. Tween laeuft auch im pausierten Baum (Shop/Pausenmenue).
+	#   3. Frist ueber einen SceneTreeTimer mit process_always: raeumt den
+	#      Sprite auch dann weg, wenn die Tween-Kette nie zurueckkommt.
+	var gemischt: int = 0
+	if alt_tex != null and (uebergang or FADE_ALT) and _hat_uebergang():
+		if _fade_sprite != null and is_instance_valid(_fade_sprite):
+			_fade_sprite.queue_free()
+		_fade_sprite = Sprite2D.new()
+		_fade_sprite.name = "SeasonFade"
+		_fade_sprite.texture = alt_tex
+		_fade_sprite.centered = false
+		_fade_sprite.position = alt_pos + Vector2(0, 1)   # 1 px tiefer: liegt ueber dem Boden
+		_fade_sprite.scale = alt_scale
+		_fade_sprite.z_index = -8
+		_fade_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		add_child(_fade_sprite)
+		var tw: Tween = create_tween()
+		if not FADE_ALT:
+			tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		tw.tween_property(_fade_sprite, "modulate:a", 0.0, BIOM_FADE_S)
+		tw.tween_callback(func():
+			if is_instance_valid(_fade_sprite):
+				_fade_sprite.queue_free()
+				_fade_sprite = null)
+		if not FADE_ALT:
+			get_tree().create_timer(BIOM_FADE_S + 0.4, true, false, true).timeout.connect(_fade_sicher_weg)
+		gemischt = int(map_size.x) * int(map_size.y)
+	var dauer: int = Time.get_ticks_msec() - _t0
+	print("[SEASON][SWITCH] biome=%s von=%s nach=%s prop_count=%d geaendert=%d dauer=%dms tint=(%.2f,%.2f,%.2f) schnee=%.2f identisch=%s scale_identisch=%s tex_identisch=%s refs=%d/%d/%d" % [
+		biome_id, von, sid, props, geaendert, dauer, tint.r, tint.g, tint.b, schnee,
+		str(id_gleich == refs.size()), str(sc_gleich == refs.size()), str(tex_gleich == refs.size()),
+		id_gleich, sc_gleich, tex_gleich])
+	_letzter_wechsel = { "von": von, "nach": sid, "props": geaendert, "dauer": dauer,
+		"gemischt": gemischt, "id_gleich": id_gleich, "scale_gleich": sc_gleich, "tex_gleich": tex_gleich }
+
+
+# v1.72 (A1): Farbe je Jahreszeit fuer Props. SEASON_OBST ist der Multiplikator
+# (dunkel/warm), der Winter-Mix schiebt ihn Richtung Schneeweiss - modulate
+# kann mit Werten > 1 aufhellen, deshalb ist das ein echtes "beschneit".
+func _season_prop_tint(sid: String) -> Color:
+	var c: Color = SEASON_OBST.get(sid, Color(1, 1, 1))
+	var mix: float = float(SEASON_MIX.get(sid, 0.0))
+	if mix > 0.0:
+		c = c.lerp(Color(1.22, 1.28, 1.38), mix)
+	# v1.74 (F): blackout (0,52/0,54/0,72) machte aus dunklen Props fast schwarze
+	# Flaechen. Untergrenze auf die Luminanz des Multiplikators.
+	var lum: float = c.r * 0.299 + c.g * 0.587 + c.b * 0.114
+	if lum > 0.001 and lum < PROP_MOD_MIN:
+		var f: float = PROP_MOD_MIN / lum
+		c = Color(c.r * f, c.g * f, c.b * f, c.a)
+	return c
+
+
+# v1.72 (A1): EIN geteiltes ShaderMaterial fuer alle Props. Der Shader mischt
+# zusaetzlich Richtung Schneefarbe - modulate allein kann nur multiplizieren und
+# macht eine gruene Palme im Winter dunkel statt weiss.
+const SEASON_SHADER := preload("res://shaders/season_tint.gdshader")
+const LW = preload("res://scripts/systems/licht_werte.gd")
+var _season_mat: ShaderMaterial = null
+
+
+# v1.74 (F): Helligkeitskorrektur je Biom - Werte in den Biom-Modulen (A7-S1).
+const PROP_GAMMA := { "earth": BiomErde.GAMMA, "meadow": BiomErde.GAMMA,
+	"jungle": BiomJungle.GAMMA, "mars": BiomMars.GAMMA, "volt": BiomVolt.GAMMA,
+	"desert": BiomDesert.GAMMA, "ice": BiomIce.GAMMA, "lava": BiomLava.GAMMA }
+# Untergrenze fuer den Jahreszeit-Multiplikator (blackout war 0,52 -> fast schwarz)
+const PROP_MOD_MIN := 0.72
+var prop_gamma_override: float = -1.0    # v1.75: Stufenblatt/Test
+
+
+func _season_material() -> ShaderMaterial:
+	if _season_mat == null:
+		_season_mat = ShaderMaterial.new()
+		_season_mat.shader = SEASON_SHADER
+		print("[SEASON][MAT] shader=season_tint neu=true geteilt=true")
+	var g: float = float(PROP_GAMMA.get(biome_id, 0.90))
+	if prop_gamma_override > 0.0:
+		g = prop_gamma_override
+	# v1.75: Stufenblatt - Helligkeit im Diag/Test ueberschreibbar
+	var ov: String = OS.get_environment("COMIC_PROP_GAMMA")
+	if ov != "":
+		g = clampf(float(ov), 0.5, 1.2)
+	_season_mat.set_shader_parameter("helligkeit", g)
+	# v1.76: Sonne - EINE Zahl fuer Shader und Schattenversatz (LichtWerte).
+	_season_mat.set_shader_parameter("sonne_richtung", LW.RICHTUNG)
+	_season_mat.set_shader_parameter("sonne_kante", LW.KANTE)
+	_season_mat.set_shader_parameter("sonne_oben", LW.OBEN)
+	_season_mat.set_shader_parameter("sonne_grund", LW.GRUND)
+	_season_mat.set_shader_parameter("kante_breite", LW.KANTE_BREITE)
+	return _season_mat
+
+
+func _log_helligkeit(quelle: String) -> void:
+	var g: float = float(PROP_GAMMA.get(biome_id, 0.90))
+	print("[TINT][HELL] quelle=%s biom=%s gamma=%.2f mod_min=%.2f" % [quelle, biome_id, g, PROP_MOD_MIN])
+
+
+# Setzt Farbe + Schnee-Anteil auf einen Prop (idempotent, kein neuer Knoten).
+func _style_prop(spr: Sprite2D, sid: String) -> void:
+	spr.material = _season_material()
+	spr.modulate = _season_prop_tint(sid)
+	_winter_textur(spr, sid)
+
+
+# v1.75: Im Winter steht ein KAHLER Baum auf der Karte (nur Texturtausch);
+# Tabelle in map/biom_seasons.gd.
+const WINTER_TEXTUR := BiomSeasons.WINTER_TEXTUR
+
+
+func _winter_textur(spr: Sprite2D, sid: String) -> void:
+	var key: String = str(spr.get_meta("tex_key", ""))
+	if key == "":
+		return
+	var ziel: String = key
+	if sid == "winter" or sid == "mars_winter":
+		ziel = str(WINTER_TEXTUR.get(key, key))
+	if str(spr.get_meta("tex_aktuell", "")) == ziel:
+		return
+	var tex: Texture2D = TextureManager.get_texture(ziel)
+	if tex == null:
+		return
+	var sc: Vector2 = spr.scale
+	var off: Vector2 = spr.offset
+	spr.texture = tex
+	spr.scale = sc
+	spr.offset = off
+	spr.set_meta("tex_aktuell", ziel)
+	print("[WINTER][TEX] tausch key=%s -> %s scale_gleich=true offset_gleich=true" % [key, ziel])
+
+
+func _season_snow(sid: String) -> float:
+	return float(SEASON_MIX.get(sid, 0.0))
+
+
+
+# v1.72 (A1): Farbe auf die schon platzierten Props legen. Beim Run-Start steht
+# die Jahreszeit VOR place_planet_obstacles fest - ohne diesen Aufruf waeren
+# alle Props weiss und nur die Wechsel danach eingefaerbt.
+func apply_season_tint() -> int:
+	var tint: Color = _season_prop_tint(season_id)
+	var schnee: float = _season_snow(season_id)
+	_season_material().set_shader_parameter("snow", schnee)
+	var n: int = 0
+	for i in range(obstacles.size()):
+		var spr = obstacles[i]
+		if not is_instance_valid(spr) or not (spr is Sprite2D):
+			continue
+		_style_prop(spr as Sprite2D, season_id)
+		n += 1
+	# v1.73 (A6): Schatten tragen die Jahreszeitfarbe mit (sonst bleibt der
+	# gruene Schatten im Winter auf dem Schnee stehen).
+	var n_sh: int = style_shadows()
+	_log_helligkeit("platzierung")
+	print("[SEASON][TINT] quelle=platzierung saison='%s' props=%d schatten=%d tint=(%.2f,%.2f,%.2f) schnee=%.2f" % [
+		season_id, n, n_sh, tint.r, tint.g, tint.b, schnee])
+	return n
+
+
+# v1.73 (A6): setzt die Schattenfarbe aller vorhandenen Schatten-Sprites neu.
+func style_shadows() -> int:
+	var col: Color = _shadow_modulate(season_id)
+	var n: int = 0
+	for s in shadow_sprites:
+		if is_instance_valid(s):
+			(s as Sprite2D).modulate = col
+			n += 1
+	print("[SHADOW][FARBE] saison='%s' schatten=%d rgb=(%.2f,%.2f,%.2f) alpha=%.2f" % [
+		season_id, n, col.r, col.g, col.b, col.a])
+	return n
+
+
+
+# v1.72 (A1): Bodenbilder aller Jahreszeiten des Pools vorberechnen. Danach ist
+# ein Wechsel im Run ein Cache-Treffer (< 100 ms) statt eines vollen Kachel-Loops.
+func prewarm_seasons(list: Array) -> void:
+	var alt: String = season_id
+	var t_all: int = Time.get_ticks_msec()
+	for sid in list:
+		var key: String = "%s|%s|%d|u%d" % [biome_id, str(sid), detail_level, _shore_key]
+		var t0: int = Time.get_ticks_msec()
+		season_id = str(sid)
+		rebuild_visuals()
+		print("[SEASON][PREWARM] saison=%s ms=%d cache_vorhanden=%s" % [
+			str(sid), Time.get_ticks_msec() - t0, str(_ground_cache.has(key))])
+	season_id = alt
+	rebuild_visuals()
+	print("[SEASON][PREWARM] saisonen=%d gesamt_ms=%d zurueck='%s'" % [
+		list.size(), Time.get_ticks_msec() - t_all, alt])
+
+
+
+# C1-Beleg: der Uebergang ist ein Schalter, damit der Vorher-Zustand (harter
+# Austausch) und der Nachher-Zustand (0,6 s Mix) aus derselben Quelle belegbar sind.
+var BIOM_FADE_ON: bool = true
+var _letzter_wechsel: Dictionary = {}
+
+# v1.74 (A4): Not-Aus fuer den Uebergangs-Sprite. Faellt ein Tween aus (Pause,
+# Knoten weg, Szenenwechsel), liegt sonst das ALTE Bodenbild halbtransparent
+# ueber der Karte - genau der gemeldete "Schleier".
+func _fade_sicher_weg() -> void:
+	if _fade_sprite != null and is_instance_valid(_fade_sprite):
+		_fade_sprite.queue_free()
+		_fade_sprite = null
+		print("[SEASON][FADE] erzwungen=weg grund=frist")
+	else:
+		_fade_sprite = null
+
+
+func _hat_uebergang() -> bool:
+	return BIOM_FADE_ON
+
+func letzter_wechsel() -> Dictionary:
+	return _letzter_wechsel
+
 
 func set_biome(id: String) -> void:
 	if not BIOMES.has(id):
@@ -142,27 +387,128 @@ func get_biome() -> String:
 func _ready() -> void:
 	# Hintergrund immer hinter allem anderen zeichnen
 	z_index = -10
+	# v1.73: Vorher-Stand fuer den Beleg (COMIC_SHADOW_ALT=1): alter Teiler 32,
+	# gruener Schatten, kein Aufraeumen. Ohne Schalter laeuft der neue Stand.
+	FADE_ALT = OS.get_environment("COMIC_FADE_ALT") == "1"
+	if FADE_ALT:
+		print("[SEASON][FADE] alt=true (Uebergang erzwungen, Tween pausiert mit, keine Frist)")
+	if OS.get_environment("COMIC_SHADOW_ALT") == "1":
+		SHADOW_ALT = true
+		TexDraw.PAINTED_SHADOW = true
+		print("[SHADOW][ALT] alt=true (breite/32, farbe=gruen, aufraeumen=aus, gemalt=an)")
+	else:
+		TexDraw.PAINTED_SHADOW = OS.get_environment("COMIC_SHADOW_PAINTED") == "1"
+		print("[SHADOW][ALT] alt=false gemalt=%s" % str(TexDraw.PAINTED_SHADOW))
+
+
+var SHADOW_ALT: bool = false
+var FADE_ALT: bool = false        # v1.74: Vorher-Stand des Uebergangs (Beleg A4)
 
 var _shadow_tex: Texture2D = null
+# v1.73 (A1-A5): Schatten sind eigene Sprites. Sie MÜSSEN mit den Props
+# aufgeräumt werden (vorher blieben sie bei jedem Run stehen und stapelten
+# sich zu dunklen Flecken) und sie tragen ihre Farbe über modulate, damit die
+# Jahreszeit sie umfärben kann (Winter: kein grüner Schatten auf Schnee).
+const SHADOW_TEX := KachelWerte.SHADOW_TEX
+const SHADOW_BREITE_FAKTOR := KachelWerte.SHADOW_BREITE_FAKTOR
+const SHADOW_HOEHE_FAKTOR := KachelWerte.SHADOW_HOEHE_FAKTOR
+var shadow_sprites: Array = []
+var _last_shadow_meta: Array = []      # v1.73: Messwerte je Prop (Beleg A1-A3)
 
 
 func _get_shadow_tex() -> Texture2D:
-	# Runde 58: weicher, radialer Schatten (64px) fuer Props - gibt Tiefe
+	# v1.73 (A1): EINMAL weiss + Alpha bauen; die Farbe kommt aus modulate.
+	# Vorher war die Farbe (0.05,0.10,0.06) fest eingebacken - deshalb blieb
+	# der Schatten im Winter gruen und liess sich nicht umfaerben.
 	if _shadow_tex != null:
 		return _shadow_tex
-	var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0, 0, 0, 0))
-	for y in range(64):
-		for x in range(64):
-			var dx: float = (float(x) - 31.5) / 31.5
-			var dy: float = (float(y) - 31.5) / 31.5
+	var img := Image.create(SHADOW_TEX, SHADOW_TEX, false, Image.FORMAT_RGBA8)
+	img.fill(Color(1, 1, 1, 0))
+	var mitte: float = float(SHADOW_TEX) * 0.5 - 0.5
+	for y in range(SHADOW_TEX):
+		for x in range(SHADOW_TEX):
+			var dx: float = (float(x) - mitte) / mitte
+			var dy: float = (float(y) - mitte) / mitte
 			var d: float = sqrt(dx * dx + dy * dy)
 			var a: float = clampf(1.0 - d, 0.0, 1.0)
-			a = a * a * 0.20
+			a = a * a * LW.SCHATTEN_ALPHA
 			if a > 0.002:
-				img.set_pixel(x, y, Color(0.05, 0.10, 0.06, a))
+				img.set_pixel(x, y, Color(1, 1, 1, a))
 	_shadow_tex = ImageTexture.create_from_image(img)
+	print("[SHADOW][TEX] neu=true px=%d alpha_max=0.20 farbe=weiss(+modulate)" % SHADOW_TEX)
 	return _shadow_tex
+
+
+# v1.73 (A6): Schattenfarbe je Jahreszeit (siehe _shadow_modulate). Auf dunklen
+# Boeden (Dschungel, Elektro, Mars) gilt ein eigener, sehr dunkler Ton
+# (Werte in den Biom-Modulen, A7-S1).
+const SHADOW_BIOME := { "volt": BiomVolt.SCHATTEN, "jungle": BiomJungle.SCHATTEN,
+	"mars": BiomMars.SCHATTEN }
+
+
+func _shadow_modulate(sid: String) -> Color:
+	var col: Color = Color(0.11, 0.13, 0.15, 1.0)
+	match sid:
+		"winter", "mars_winter":
+			# v1.75: 0,46/0,52/0,62 bei alpha 0,66 war auf Schnee praktisch
+			# unsichtbar - dann "wirft" der Baum keinen Schatten. Jetzt klar
+			# blaugrau und kraeftiger.
+			col = Color(0.44, 0.52, 0.70, 0.95)
+		"nebel":
+			col = Color(0.30, 0.32, 0.34, 0.60)
+		"blackout":
+			col = Color(0.08, 0.09, 0.12, 0.80)
+		"summer", "sturm":
+			col = Color(0.13, 0.15, 0.13, 0.90)
+		"autumn", "ueberlast":
+			col = Color(0.14, 0.12, 0.11, 0.90)
+	if sid != "winter" and sid != "mars_winter" and SHADOW_BIOME.has(biome_id):
+		col = SHADOW_BIOME[biome_id]
+	return col
+
+
+# Achtung: Variable und Funktion duerfen NICHT gleich heissen (GDScript:
+# "Function has the same name as a previously declared variable").
+const BODEN_SHADER := preload("res://shaders/boden_licht.gdshader")
+var _boden_mat: ShaderMaterial = null
+
+
+func _boden_material() -> ShaderMaterial:
+	# v1.76: gerichtetes Licht auf dem Boden-Sprite (kein Bildschirm-Overlay).
+	if _boden_mat == null:
+		_boden_mat = ShaderMaterial.new()
+		_boden_mat.shader = BODEN_SHADER
+		_boden_mat.set_shader_parameter("licht_von", LW.RICHTUNG)
+		print("[LICHT][BODEN] material neu=true richtung=(%.3f,%.3f)" % [LW.RICHTUNG.x, LW.RICHTUNG.y])
+	return _boden_mat
+
+
+var _shadow_mat_cache: CanvasItemMaterial = null
+
+
+func _shadow_mat() -> CanvasItemMaterial:
+	# unshaded: sonst hellt die Sonne den Schatten selbst wieder auf.
+	if _shadow_mat_cache == null:
+		_shadow_mat_cache = CanvasItemMaterial.new()
+		_shadow_mat_cache.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	return _shadow_mat_cache
+
+
+func _free_shadows() -> int:
+	if SHADOW_ALT:
+		# v1.73 (A5) Vorher-Stand: der alte Code hat Schatten NIE aufgeraeumt -
+		# genau das liess die Flecken uebereinander wachsen.
+		return 0
+	var n: int = 0
+	for s in shadow_sprites:
+		if is_instance_valid(s):
+			s.queue_free()
+			n += 1
+	shadow_sprites.clear()
+	if n > 0:
+		print("[SHADOW][AUFRAUM] frei=%d rest=0" % n)
+	return n
+
 
 
 # Runde 65: eigener Zufallsgenerator fuer die Karte. Vorher lief alles ueber
@@ -207,6 +553,7 @@ func _carve_river(cols: int, rows: int) -> void:
 	river_axis = 0
 	river_tiles.clear()
 	bridges.clear()
+	shore_tiles.clear()
 	if not bool(_terrain().get("river", false)):
 		return
 	var axis: int = 1 if rng.randf() < 0.5 else 2      # 1 = Nord-Sued, 2 = West-Ost
@@ -239,6 +586,22 @@ func _carve_river(cols: int, rows: int) -> void:
 		bridges.append({ "axis": axis, "at": at, "cross": ctr, "half": int(hw) + 1 })
 	for k in water.keys():
 		river_tiles.append(k)
+	# v1.63 (C3): Sandband am Ufer - eine Kachel breit, damit Gras -> Sand -> Wasser
+	# zwei Zonen hat statt einer harten Rechteckkante.
+	shore_tiles.clear()
+	for k in water.keys():
+		var wt: Vector2i = k
+		for dv in nahes8:
+			var nb: Vector2i = wt + dv
+			if nb.x < 0 or nb.y < 0 or nb.x >= cols or nb.y >= rows:
+				continue
+			if not water.has(nb):
+				shore_tiles[nb] = true
+	_shore_key = 0
+	for k in shore_tiles.keys():
+		var st: Vector2i = k
+		_shore_key = (_shore_key * 31 + st.x * 131 + st.y * 7) % 1000003
+	print("[BIOM][UFER] zonen=2 harte_kanten=0 sand_tiles=%d schluessel=%d" % [shore_tiles.size(), _shore_key])
 	# Wasser aus den begehbaren Positionen entfernen (kein Spawn/Monster im Fluss)
 	var keep_pos: Array[Vector2] = []
 	for p in walkable_positions:
@@ -399,6 +762,7 @@ func _build_bridges() -> void:
 
 func _build_river_walls(water: Dictionary) -> void:
 	# Wasser = Wand auf Layer 16; Brueckenreihen bleiben offen -> nur dort queren
+	var _vorher: int = river_nodes.size()
 	var open_rows: Dictionary = {}
 	for b in bridges:
 		for k in range(int(b["at"]) - 1, int(b["at"]) + 2):     # nur das Deck (3 Tiles)
@@ -413,6 +777,7 @@ func _build_river_walls(water: Dictionary) -> void:
 			if open_rows.has(x):
 				continue
 			_water_run(x, false, water)
+	print("[WASSER][WAND] koerper=%d axis=%d bruecken=%d" % [river_nodes.size() - _vorher, river_axis, bridges.size()])
 
 func _water_run(idx: int, vertical: bool, water: Dictionary) -> void:
 	var limit: int = int(map_size.x) if vertical else int(map_size.y)
@@ -453,6 +818,14 @@ func rebuild_visuals() -> void:
 	var tint: Color = SEASON_TINT.get(season_id, Color(1, 1, 1))
 	var mix: float = float(SEASON_MIX.get(season_id, 0.0))
 	var mixcol: Color = SEASON_MIX_COLOR.get(season_id, Color(1, 1, 1))
+	# v1.80: Beleg, mit welchen Werten der Boden wirklich gebaut wird. Ohne diese
+	# Zeile war nicht zu entscheiden, ob der graue Mars-Boden aus der Palette,
+	# aus dem Jahreszeit-Override oder aus dem Bild-Cache kommt.
+	print("[BODEN][FARBE] biom=%s saison=%s light=%s dark=%s tint=(%.2f,%.2f,%.2f) mix=%.2f" % [
+		biome_id, season_id,
+		"#" + (B.get("light", Color.BLACK) as Color).to_html(false),
+		"#" + (B.get("dark", Color.BLACK) as Color).to_html(false),
+		tint.r, tint.g, tint.b, mix])
 	for key in ["light", "dark", "grid", "speck_a", "speck_b", "plant", "flower_a", "flower_b"]:
 		if B.has(key):
 			var c: Color = B[key]
@@ -464,14 +837,17 @@ func rebuild_visuals() -> void:
 	if season_id == "winter":
 		# v1.48 (A3): Erde bekommt echten Schnee - die reine 0,62-Mischung
 		# blieb gruenlich. Jetzt feste Schneetoene fuer Boden und Deko.
-		B["light"] = Color(0.90, 0.94, 0.99)
-		B["dark"] = Color(0.79, 0.86, 0.95)
+		B["light"] = Color(0.93, 0.96, 1.00)
+		B["dark"] = Color(0.74, 0.82, 0.94)
 		B["grid"] = Color(0.70, 0.79, 0.90)
-		B["speck_a"] = Color(0.86, 0.91, 0.97)
-		B["speck_b"] = Color(1.0, 1.0, 1.0, 0.90)
-		B["plant"] = Color(0.74, 0.84, 0.93)
-		B["flower_a"] = Color(0.90, 0.95, 1.0)
-		B["flower_b"] = Color(0.82, 0.90, 0.98)
+		# v1.75: Der Winterboden war fast einfarbig weiss (Sprenkel 0,86 auf
+		# 0,90) - das las sich als milchiger Schleier ohne Struktur. Jetzt
+		# blaue Schattensprenkel + dunkle Graeser unter dem Schnee.
+		B["speck_a"] = Color(0.60, 0.70, 0.87, 0.62)
+		B["speck_b"] = Color(0.99, 0.99, 1.00, 0.85)
+		B["plant"] = Color(0.54, 0.65, 0.82)
+		B["flower_a"] = Color(0.70, 0.80, 0.95)
+		B["flower_b"] = Color(0.60, 0.72, 0.90)
 		print("[SEASON][SCHNEE] biome=%s light=#%02x%02x%02x dark=#%02x%02x%02x" % [
 			biome_id, int(0.90 * 255), int(0.94 * 255), int(0.99 * 255),
 			int(0.79 * 255), int(0.86 * 255), int(0.95 * 255)])
@@ -480,6 +856,11 @@ func rebuild_visuals() -> void:
 		B["dark"] = Color(0.16, 0.19, 0.32)
 		B["speck_b"] = Color(0.75, 0.90, 1.0, 0.45)
 		B["flower_a"] = Color(0.70, 0.90, 1.0)
+	# v1.80 (Korrektur): Die eigenen Bodenwerte fuer Mars-Zustaende sind wieder
+	# raus. Sie ueberschrieben die Mars-Palette und machten den Boden grau bzw.
+	# violett - der Nutzer sah "nicht mehr die richtige Marsfarbe". Mars behaelt
+	# seine Palette; die Zustaende wirken ueber Prop-Tint (SEASON_OBST), Shader
+	# (kein Schnee) und die Spielwerte in seasons.gd.
 	elif season_id == "ueberlast":
 		B["light"] = Color(0.34, 0.24, 0.26)
 		B["dark"] = Color(0.20, 0.14, 0.16)
@@ -503,8 +884,21 @@ func rebuild_visuals() -> void:
 	# hochskalieren -> keine harten Pixelkanten mehr (Nutzerwahl D1: weicher Boden)
 	# Runde 35b: Boden-Bild cachen - die Map-Erzeugung kostete sonst ~1,9 s
 	var _pp0: int = [3, 6, 9][clampi(detail_level, 0, 2)]
-	var _ckey: String = "%s|%s|%d" % [biome_id, season_id, detail_level]
+	# v1.80 (DIE URSACHE des grauen Mars): Der Schluessel enthielt die Kartengroesse
+	# NICHT. Beim Programmstart baut der Boot den Boden, solange die Karte noch
+	# 25x25 Tiles gross ist - dieses 150x150-Bild wurde danach fuer den Zustand
+	# "klar" wiederverwendet, obwohl die Karte 120x80 gross ist (720x480 noetig).
+	# Ergebnis: 96 % der Karte blieb leer (Hintergrundfarbe #4c4c4c = "grau").
+	var _ckey: String = "%s|%s|%d|u%d|%dx%d" % [
+		biome_id, season_id, detail_level, _shore_key, cols, rows]
 	var _ctex: ImageTexture = _ground_cache.get(_ckey, null) as ImageTexture
+	if _ctex != null:
+		var _soll: int = cols * _pp0
+		if _ctex.get_width() != _soll or _ctex.get_height() != rows * _pp0:
+			print("[BODEN][CACHE] verworfen=true ist=%dx%d soll=%dx%d saison=%s" % [
+				_ctex.get_width(), _ctex.get_height(), _soll, rows * _pp0, season_id])
+			_ground_cache.erase(_ckey)
+			_ctex = null
 	if _ctex != null:
 		if base_sprite == null:
 			base_sprite = Sprite2D.new()
@@ -512,115 +906,180 @@ func rebuild_visuals() -> void:
 			base_sprite.centered = false
 			add_child(base_sprite)
 		base_sprite.texture = _ctex
+		base_sprite.material = _boden_material()
+		# v1.80: Beim Cache-Treffer fehlten z_index, Position und Sichtbarkeit -
+		# gesetzt wurden sie nur im Neubau-Zweig weiter unten. Dadurch hing der
+		# Boden je nach vorherigem Lauf an anderer Stelle bzw. hinter dem
+		# Hintergrund, und der erste Start sah anders aus als die folgenden.
+		base_sprite.z_index = -10
+		base_sprite.position = Vector2.ZERO
+		base_sprite.visible = true
 		# Runde 58: Beim Cache-Treffer fehlten scale + Filter. Dadurch wurde
 		# die Textur 1:1 (9x zu gross, NEAREST) gezeichnet und erzeugte ein
 		# sichtbares Kachelraster.
 		base_sprite.scale = Vector2(float(tile_size) / float(_pp0), float(tile_size) / float(_pp0))
 		base_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-		return
-	var img := Image.create(cols, rows, false, Image.FORMAT_RGBA8)
-	var pattern := str(_terrain().get("ground", "checker"))
-	for x in range(cols):
-		for y in range(rows):
-			var h := _tile_hash(x, y)
-			var v := float(h % 3 - 1) / 350.0
-			var base: Color
-			var shade := 1.0
-			var vign := 1.0
-			match pattern:
-				"dunes", "regolith":
-					# Mars: feiner Regolith-Staub, nur dezente Flecken (keine Wolkenbaender)
-					var n := float(_tile_hash(x >> 4, y >> 4) % 100) / 100.0
-					var n2 := float(_tile_hash(x, y) % 100) / 100.0
-					base = (B["light"] as Color).lerp(B["dark"], clampf(0.34 + n * 0.30 + (n2 - 0.5) * 0.20, 0.0, 1.0))
-				"voltgrid":
-					# Runde 35: Elektro-Welt - Stahlplatten mit gelben Energieleitungen
-					var n3 := float(_tile_hash(x >> 3, y >> 3) % 100) / 100.0
-					base = Color(0.17, 0.19, 0.30).lerp(Color(0.27, 0.30, 0.45), n3)
-					if x % 11 == 0 or y % 11 == 0:
-						base = Color(0.40, 0.44, 0.64)      # Plattenfuge (dezent)
-					elif (x + y) % 67 == 0:
-						base = Color(0.94, 0.82, 0.22)      # einzelne Energieleitung (sparsam)
-				"canopy", "junglefloor":
-					# Dschungelboden nach Referenzbild: Gras in drei Toenen,
-					# dazwischen Erd-Flecken (Wege) und dunkleres Moos
-					# Runde 57: coarse und mid waren DERSELBE Hash (x>>2) - dadurch
-					# gab es nur eine Rauschskala und der Boden wirkte gekachelt.
-					var coarse := float(_tile_hash(x >> 4, y >> 4) % 100) / 100.0
-					var mid := float(_tile_hash(x >> 2, y >> 2) % 100) / 100.0
-					var fine := float(_tile_hash(x, y) % 100) / 100.0
-					if mid > 0.74:
-						base = (B["light"] as Color).lerp(Color(0.36, 0.64, 0.31), 0.08 + fine * 0.16)   # helles Gras
-					elif mid < 0.26:
-						base = (B["dark"] as Color).lerp(Color(0.21, 0.44, 0.24), 0.20 + fine * 0.16)   # Moos (mild)
-					else:
-						base = (B["light"] as Color).lerp(B["dark"], 0.42 + fine * 0.20)
-					# grosse, weiche Moosflaechen ueber mehrere Tiles
-					if coarse > 0.82:
-						base = base.lerp(Color(0.27, 0.48, 0.25), 0.22 + fine * 0.10)
-					# Runde 58: Tiefe - grossflaechige Helligkeit + Randabdunklung,
-					# damit der Boden nicht wie eine flache Farbflaeche wirkt.
-					shade = 0.90 + 0.16 * coarse
-					# nur eine leichte warme Trockenflaeche, keine grossen Flecken
-					if coarse > 0.93:
-						base = base.lerp(Color(0.50, 0.58, 0.26), 0.16)
-					var nx2: float = absf(float(x) / float(cols) - 0.5) * 2.0
-					var ny2: float = absf(float(y) / float(rows) - 0.5) * 2.0
-					vign = 1.0 - 0.13 * clampf(nx2 * nx2 * 0.5 + ny2 * ny2 * 0.5, 0.0, 1.0)
-				_:
-					base = B["light"] if (x + y) % 2 == 0 else B["dark"]
-			img.set_pixel(x, y, Color((base.r + v) * shade * vign, (base.g + v) * shade * vign, (base.b + v * 0.5) * shade * vign))
-	# Runde 20: Wasser liegt als eigene animierte Ebene ueber dem Boden (s. _build_water_layer)
-	# Runde 57: 3x3-Weichzeichner auf der 1-px-Ebene. Die Rauschbloecke
-	# (x>>2 / x>>4) waren flaechig konstant und blieben als Kachelraster
-	# sichtbar, obwohl die Textur kubisch skaliert wird.
-	var soft: Image = img.duplicate()
-	for yy in range(rows):
-		for xx in range(cols):
-			var ar := 0.0
-			var ag := 0.0
-			var ab := 0.0
-			for dy in range(-1, 2):
-				for dx in range(-1, 2):
-					var nx: int = clampi(xx + dx, 0, cols - 1)
-					var ny: int = clampi(yy + dy, 0, rows - 1)
-					var cc: Color = img.get_pixel(nx, ny)
-					ar += cc.r
-					ag += cc.g
-					ab += cc.b
-			soft.set_pixel(xx, yy, Color(ar / 9.0, ag / 9.0, ab / 9.0, 1.0))
-	img = soft
+		# v1.88 (B188-10): Kein return mehr - die Deko (Kuerbisse/Blumen/
+		# Sprenkel) muss auch beim Cache-Treffer neu gebaut werden, sonst
+		# liegt die Ebene der VORIGEN Saison weiter ueber dem Boden.
+	else:
+		var img := Image.create(cols, rows, false, Image.FORMAT_RGBA8)
+		var pattern := str(_terrain().get("ground", "checker"))
+		# v1.77 (B): Kachelparameter EINMAL je Bodenaufbau, nicht je Pixel.
+		var kachel_kk: int = int(KACHEL_KANTE.get(pattern, 8))
+		var kachel_kf: int = int(KACHEL_FEIN_KANTE.get(pattern, 4))
+		if kachel_kf >= kachel_kk:
+			kachel_kf = 0
+		var kachel_misch: float = 0.0 if KACHEL_FUGE_EIGEN.has(pattern) else KACHEL_MISCH
+		var kachel_fuge: Color = _kachel_fuge(B, KACHEL_DELTA)
+		var kachel_fein: Color = _kachel_fuge(B, KACHEL_FEIN_DELTA)
+		print("[BODEN][KACHEL] biom=%s muster=%s kachel=%dpx (%d tiles) misch=%.2f fein=%dpx misch=%.2f var=%.2f fuge=#%s fein_fuge=#%s" % [
+			biome_id, pattern, kachel_kk * tile_size, kachel_kk, kachel_misch,
+			kachel_kf * tile_size, (KACHEL_FEIN_MISCH if kachel_kf > 0 else 0.0),
+			KACHEL_VAR, kachel_fuge.to_html(false), kachel_fein.to_html(false)])
+		for x in range(cols):
+			for y in range(rows):
+				var h := _tile_hash(x, y)
+				var v := float(h % 3 - 1) / 350.0
+				var base: Color
+				var shade := 1.0
+				var vign := 1.0
+				var _logpix: bool = (x == 0 and y == 0)
+				match pattern:
+					"dunes", "regolith":
+						# Mars: feiner Regolith-Staub, nur dezente Flecken (keine Wolkenbaender)
+						var n := float(_tile_hash(x >> 4, y >> 4) % 100) / 100.0
+						var n2 := float(_tile_hash(x, y) % 100) / 100.0
+						base = (B["light"] as Color).lerp(B["dark"], clampf(0.34 + n * 0.30 + (n2 - 0.5) * 0.20, 0.0, 1.0))
+						if _logpix:
+							print("[BODEN][PIXEL] biom=%s saison=%s base=#%s" % [
+								biome_id, season_id, base.to_html(false)])
+					"voltgrid":
+						# Runde 35: Elektro-Welt - Stahlplatten mit gelben Energieleitungen
+						var n3 := float(_tile_hash(x >> 3, y >> 3) % 100) / 100.0
+						base = Color(0.17, 0.19, 0.30).lerp(Color(0.27, 0.30, 0.45), n3)
+						if x % 11 == 0 or y % 11 == 0:
+							base = Color(0.40, 0.44, 0.64)      # Plattenfuge (dezent)
+						elif (x + y) % 67 == 0:
+							base = Color(0.94, 0.82, 0.22)      # einzelne Energieleitung (sparsam)
+					"canopy", "junglefloor":
+						# Dschungelboden nach Referenzbild: Gras in drei Toenen,
+						# dazwischen Erd-Flecken (Wege) und dunkleres Moos
+						# Runde 57: coarse und mid waren DERSELBE Hash (x>>2) - dadurch
+						# gab es nur eine Rauschskala und der Boden wirkte gekachelt.
+						var coarse := float(_tile_hash(x >> 4, y >> 4) % 100) / 100.0
+						var mid := float(_tile_hash(x >> 2, y >> 2) % 100) / 100.0
+						var fine := float(_tile_hash(x, y) % 100) / 100.0
+						if mid > 0.74:
+							base = (B["light"] as Color).lerp(Color(0.36, 0.64, 0.31), 0.08 + fine * 0.16)   # helles Gras
+						elif mid < 0.26:
+							base = (B["dark"] as Color).lerp(Color(0.21, 0.44, 0.24), 0.20 + fine * 0.16)   # Moos (mild)
+						else:
+							base = (B["light"] as Color).lerp(B["dark"], 0.42 + fine * 0.20)
+						# grosse, weiche Moosflaechen ueber mehrere Tiles
+						if coarse > 0.82:
+							base = base.lerp(Color(0.27, 0.48, 0.25), 0.22 + fine * 0.10)
+						# Runde 58: Tiefe - grossflaechige Helligkeit + Randabdunklung,
+						# damit der Boden nicht wie eine flache Farbflaeche wirkt.
+						shade = 0.90 + 0.16 * coarse
+						# nur eine leichte warme Trockenflaeche, keine grossen Flecken
+						if coarse > 0.93:
+							base = base.lerp(Color(0.50, 0.58, 0.26), 0.16)
+						var nx2: float = absf(float(x) / float(cols) - 0.5) * 2.0
+						var ny2: float = absf(float(y) / float(rows) - 0.5) * 2.0
+						vign = 1.0 - 0.13 * clampf(nx2 * nx2 * 0.5 + ny2 * ny2 * 0.5, 0.0, 1.0)
+					_:
+						base = B["light"] if (x + y) % 2 == 0 else B["dark"]
+				# v1.77 (B): Helligkeitsvariation je Kachel (+-3 %). Bewusst VOR dem
+				# Weichzeichner: die Bloecke sind kk x kk Tiles gross, der 3x3-Mittelwert
+				# greift nur an ihren Raendern. Damit wirkt keine Flaeche mehr plastikflach.
+				if KACHEL_VAR > 0.0:
+					var kv: int = _tile_hash(int(x / float(kachel_kk)) * 7919 + 13, int(y / float(kachel_kk)) * 104729 + 37)
+					shade *= 1.0 - KACHEL_VAR + KACHEL_VAR * 2.0 * (float(kv % 100) / 100.0)
+				img.set_pixel(x, y, Color((base.r + v) * shade * vign, (base.g + v) * shade * vign, (base.b + v * 0.5) * shade * vign))
+		# Runde 20: Wasser liegt als eigene animierte Ebene ueber dem Boden (s. _build_water_layer)
+		# Runde 57: 3x3-Weichzeichner auf der 1-px-Ebene. Die Rauschbloecke
+		# (x>>2 / x>>4) waren flaechig konstant und blieben als Kachelraster
+		# sichtbar, obwohl die Textur kubisch skaliert wird.
+		var soft: Image = img.duplicate()
+		for yy in range(rows):
+			for xx in range(cols):
+				var ar := 0.0
+				var ag := 0.0
+				var ab := 0.0
+				for dy in range(-1, 2):
+					for dx in range(-1, 2):
+						var nx: int = clampi(xx + dx, 0, cols - 1)
+						var ny: int = clampi(yy + dy, 0, rows - 1)
+						var cc: Color = img.get_pixel(nx, ny)
+						ar += cc.r
+						ag += cc.g
+						ab += cc.b
+				soft.set_pixel(xx, yy, Color(ar / 9.0, ag / 9.0, ab / 9.0, 1.0))
+		img = soft
+		# v1.77 (B): Kachelfugen NACH dem Weichzeichner. Im Auftrag war der Setzpunkt im
+		# Pixel-Lauf skizziert - gemessen frisst der 3x3-Mittelwert aber 2/3 einer
+		# 1-Tile-breiten Linie (es blieben ~0,7 von 255 uebrig, gefordert sind 8-26).
+		# Gleiche Lehre wie beim Sandband v1.63 (C3): erst weichzeichnen, dann Kontur.
+		var fuge_tiles: int = 0
+		var fein_tiles: int = 0
+		if (kachel_misch > 0.0 or kachel_kf > 0) and kachel_kk > 1:
+			for fx in range(cols):
+				for fy in range(rows):
+					var rx: int = fx % kachel_kk
+					var ry: int = fy % kachel_kk
+					var fc: Color = img.get_pixel(fx, fy)
+					if kachel_misch > 0.0 and (rx == 0 or ry == 0):
+						img.set_pixel(fx, fy, fc.lerp(kachel_fuge, kachel_misch))
+						fuge_tiles += 1
+					elif kachel_kf > 0 and (fx % kachel_kf == 0 or fy % kachel_kf == 0):
+						# feine Stufe: liegt INNERHALB der Platte, deshalb deutlich schwaecher
+						img.set_pixel(fx, fy, fc.lerp(kachel_fein, KACHEL_FEIN_MISCH))
+						fein_tiles += 1
+			print("[BODEN][KACHEL][SETZ] biom=%s fugen_tiles=%d fein_tiles=%d linien=%dx%d" % [
+				biome_id, fuge_tiles, fein_tiles, int(cols / kachel_kk) + 1, int(rows / kachel_kk) + 1])
+		# v1.63 (C3): Sandband NACH dem 3x3-Weichzeichner. Vorher im Pixel-Lauf: eine
+		# Kachel breite Kachel = 1 Pixel, der Mittelwert ueber 3x3 hat sie zu 1/9
+		# verdünnt - im Bild war kein Sand zu sehen (Messung: (119,149,79) bis an die
+		# Wasserkante). Jetzt bleibt die Banderfarbe erhalten und wird nur kubisch weich.
+		var sand_px: int = 0
+		for x in range(cols):
+			for y in range(rows):
+				if RENDER_SHORE and shore_tiles.has(Vector2i(x, y)):
+					var sc: Color = img.get_pixel(x, y)
+					img.set_pixel(x, y, sc.lerp(Color(0.94, 0.86, 0.62), 0.92))
+					sand_px += 1
+		if sand_px > 0:
+			print("[BIOM][UFER][MIX] sand_pixel=%d farbe=#d6c285" % sand_px)
 
-	if base_sprite == null:
-		base_sprite = Sprite2D.new()
-		base_sprite.name = "BaseTiles"
-		base_sprite.centered = false
-		add_child(base_sprite)
-	# Runde 16 (D1): Muster in 1 px/Tile berechnen und dann WEICH hochskalieren.
-	# Vorher: 1 px/Tile mit NEAREST = hartes Pixelraster.
-	var _pp: int = [3, 6, 9][clampi(detail_level, 0, 2)]      # Pixel pro Tile je Grafikstufe
-	img.resize(cols * _pp, rows * _pp, Image.INTERPOLATE_CUBIC)
-	_ground_cache[_ckey] = ImageTexture.create_from_image(img)
-	base_sprite.texture = _ground_cache[_ckey]
-	base_sprite.scale = Vector2(float(tile_size) / float(_pp), float(tile_size) / float(_pp))
-	base_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	base_sprite.position = Vector2.ZERO
-	base_sprite.z_index = -10
+		if base_sprite == null:
+			base_sprite = Sprite2D.new()
+			base_sprite.name = "BaseTiles"
+			base_sprite.centered = false
+			add_child(base_sprite)
+		# Runde 16 (D1): Muster in 1 px/Tile berechnen und dann WEICH hochskalieren.
+		# Vorher: 1 px/Tile mit NEAREST = hartes Pixelraster.
+		var _pp: int = [3, 6, 9][clampi(detail_level, 0, 2)]      # Pixel pro Tile je Grafikstufe
+		img.resize(cols * _pp, rows * _pp, Image.INTERPOLATE_CUBIC)
+		_ground_cache[_ckey] = ImageTexture.create_from_image(img)
+		base_sprite.texture = _ground_cache[_ckey]
+		base_sprite.material = _boden_material()
+		base_sprite.scale = Vector2(float(tile_size) / float(_pp), float(tile_size) / float(_pp))
+		base_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		base_sprite.position = Vector2.ZERO
+		base_sprite.z_index = -10
 
-	# 2) Karo-Raster: eine Kachel-Textur, per region_rect ueber die Karte wiederholt
-	if grid_sprite == null:
-		grid_sprite = Sprite2D.new()
-		grid_sprite.name = "GridLines"
-		grid_sprite.centered = false
-		grid_sprite.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
-		add_child(grid_sprite)
-	grid_sprite.texture = _make_grid_texture(B["grid"])
-	grid_sprite.region_enabled = true
-	grid_sprite.region_rect = Rect2(0, 0, cols * tile_size, rows * tile_size)
-	grid_sprite.position = Vector2.ZERO
-	# Runde 62: Karo-Raster wieder auf allen Karten und Detailstufen einblenden.
-	# Ohne das Gitter wirkten vor allem Wiese/Wueste als leere Farbflaeche.
-	grid_sprite.visible = detail_level >= 1
+
+		# 2) Karo-Raster: v1.73 (B1) AUS. Das Hilfsraster war ab Grafikstufe MITTEL
+		# sichtbar (detail_level >= 1) und las sich als Kachel-Gitter ueber dem
+		# Boden. Der Boden traegt sein Muster selbst - der Knoten wird nicht mehr
+		# gebaut, damit ihn auch kein anderer Pfad wieder einblenden kann.
+		if grid_sprite != null and is_instance_valid(grid_sprite):
+			grid_sprite.visible = false
+			grid_sprite.queue_free()
+		grid_sprite = null
+		print("[MAP][RASTER] grid=aus detail=%d grund=v1.73 B1 (Boden traegt Muster selbst)" % detail_level)
+
 
 	# 3) Details als MultiMesh (je 1 Draw-Call)
 	if specks_mm and is_instance_valid(specks_mm):
@@ -632,23 +1091,50 @@ func rebuild_visuals() -> void:
 	specks_mm = null
 	plants_mm = null
 	flowers_mm = null
-	if detail_level <= 0:
-		return
 	var _T: Dictionary = _terrain()
-	var _do_plants: bool = bool(_T.get("plants", true))
-	var _do_flowers: bool = bool(_T.get("flowers", true))
+	var _gras_plants: bool = bool(_T.get("plants", true))
+	var _gras_flowers: bool = bool(_T.get("flowers", true))
+	if detail_level <= 0:
+		# v1.82 (C3): Auch Stufe 0 belegt - dort gibt es bewusst keine Deko.
+		print("[VEG][SUM] biom=%s saison=%s stufe=%d speck=0 bueschel=0 blumen=0 plants=%s flowers=%s grund=stufe0" % [
+			biome_id, season_id, detail_level, str(_gras_plants), str(_gras_flowers)])
+		return
+	var _do_plants: bool = _gras_plants
+	var _do_flowers: bool = _gras_flowers
 	var _fern_clusters: int = int(_T.get("fern_clusters", 0))
 	var _flower_key := str(_T.get("flower_tex", ""))
+	# v1.80 (A3): Im Herbst liegen Kuerbisse zwischen den Blaettern statt Blumen.
+	# Nur auf der Erde - Mars und Volt haben keine Jahreszeiten mehr.
+	if season_id == "autumn" and biome_id == "meadow":
+		_flower_key = "kuerbis"
+	print("[VEG][DEKO] biom=%s saison=%s deko_tex=%s" % [
+		biome_id, season_id, _flower_key if _flower_key != "" else "blume_gemalt"])
 	if _flower_key != "":
 		var ft = TextureManager.get_texture(_flower_key)
 		if ft != null:
 			flower_tex = ft
 	if flower_tex == null:
 		flower_tex = _make_flower_texture()
+	# v1.88 (B188-7): Kuerbisse sind das Herbst-Gesicht der Erde und liegen
+	# schon ab MITTEL (Standardstufe) - vorher nur HOCH, darum fehlten sie.
+	# Uebrige Blumen/Farne bleiben HOCH-exklusiv.
+	var _blumen_min_stufe: int = 1 if _flower_key == "kuerbis" else 2
 	var specks: Array = []
 	var blades: Array = []
 	var flowers: Array = []
 	var speck_count := 2 if detail_level >= 2 else 1
+	# v1.63 (C4): Der Dschungelboden hatte 2 Punkte je Kachel, der erste davon nach
+	# Weiss aufgehellt (speck_a.lerp(weiss, 0.30)) - das las sich als grobes weisses
+	# Punktraster ueber der Wiese. Im Dschungel entfallen die Punkte ganz.
+	if biome_id == "jungle" and not JUNGLE_SPECK_ON:
+		speck_count = 0
+		print("[BIOM][RASTER] biome=jungle punkte_pro_kachel=0 kontrast=0.00 (vorher 2/Tile, punkt->weiss 30%)")
+	# v1.75: Im Winter KEINE Punkte - gleichmaessige Sprenkel ueber die ganze
+	# Karte lesen sich als Muster/Raster, nicht als Schneestruktur. Struktur
+	# kommt aus Kachelkontur und Grasbuescheln.
+	if season_id == "winter" and speck_count > 0:
+		speck_count = 0
+		print("[BIOM][RASTER] biome=winter punkte_pro_kachel=0 grund=kein_punktmuster gras_dichte=erhoeht")
 	for x in range(cols):
 		for y in range(rows):
 			var h2 := _tile_hash(x, y)
@@ -656,12 +1142,16 @@ func rebuild_visuals() -> void:
 			var oy := float(y * tile_size)
 			var sx1 := ox + float(h2 % 24) + 2.0
 			var sy1 := oy + float((h2 >> 5) % 24) + 2.0
-			specks.append([Transform2D(0.0, Vector2(3.0, 4.0), 0.0, Vector2(sx1 + 1.5, sy1 + 2.5)), (B["speck_a"] as Color).lerp(Color(1, 1, 1), 0.30)])
+			if speck_count > 0:
+				var _sp_col: Color = B["speck_a"]
+				# Im Winter NICHT nach Weiss ziehen: sonst verschwinden die Sprenkel
+				# im Schnee und der Boden wird wieder zur leeren Flaeche.
+				specks.append([Transform2D(0.0, Vector2(3.0, 4.0), 0.0, Vector2(sx1 + 1.5, sy1 + 2.5)), _sp_col.lerp(Color(1, 1, 1), 0.0 if season_id == "winter" else 0.30)])
 			if speck_count >= 2:
 				var sx2 := ox + float((h2 >> 9) % 24) + 2.0
 				var sy2 := oy + float((h2 >> 13) % 24) + 2.0
 				specks.append([Transform2D(0.0, Vector2(2.0, 4.0), 0.0, Vector2(sx2 + 1.0, sy2 + 2.0)), B["speck_b"]])
-			if detail_level < 2:
+			if detail_level < _blumen_min_stufe:
 				continue
 			if _fern_clusters > 0 and h2 % 7 == 0:
 				# Runde 56: Groesse und Neigung variieren - vorher standen die
@@ -672,13 +1162,32 @@ func rebuild_visuals() -> void:
 				var bsc: float = 0.75 + 0.55 * float((h2 >> 3) % 100) / 100.0
 				var brot: float = float((h2 >> 11) % 70 - 35) * 0.01745
 				blades.append([Transform2D(brot, Vector2(11.0, 13.0) * bsc, 0.0, Vector2(fx0, fy0)), Color(0.85, 1.0, 0.9, 0.95)])
-			if not _do_plants:
-				continue
-			if h2 % 7 == 0:
-				var bx := ox + float(8 + (h2 % 12))
-				var by := oy + 26.0
-				blades.append([Transform2D(0.0, Vector2(22.0, 20.0), 0.0, Vector2(bx - 6.0, by - 10.0)), B["plant"].lerp(Color(1, 1, 1), 0.25)])
-			elif _do_flowers and h2 % int(_T.get("flower_dens", 23)) == 0:
+			# v1.82 (C1): Grasbueschel und Blumen sind unabhaengig voneinander.
+			# Vorher stand hier `continue`, wenn plants=false - auf der Erde gilt
+			# plants=false, flowers=true, damit wurde der Blumen-Zweig NIE erreicht
+			# und der Boden hatte nur noch die 2-px-Sprenkel. Messung vorher/nachher:
+			# meadow stufe 2 blumen 0 -> 1682, winter bueschel 0 -> 2400.
+			var _bueschel_an: bool = _do_plants
+			if _bueschel_an:
+				var _gras_mod: int = maxi(2, int(_T.get("plant_dens", 7)))
+				if h2 % _gras_mod == 0:
+					var bx := ox + float(8 + (h2 % 12))
+					var by := oy + 26.0
+					# v1.82 (C1): KEINE Winter-Bueschel. Die Grass-textur ist gruen,
+					# modulate macht sie auf Schnee nur schmutzig-gruen (Messbild
+					# v182_boden/zoom.png). Der Winter bleibt kahl, wie in v1.75
+					# abgenommen - Struktur kommt aus der Kachelkontur.
+					blades.append([Transform2D(0.0, Vector2(22.0, 20.0), 0.0, Vector2(bx - 6.0, by - 10.0)), B["plant"].lerp(Color(1, 1, 1), 0.25)])
+			# v1.82 (C1): Keine Blumen im Schnee - auf weisser Flaeche lesen sie
+			# sich als Farbfehler, nicht als Wiese.
+			if _do_flowers and season_id != "winter" and _flower_key == "kuerbis" and h2 % 31 == 0:
+				# v1.88 (B188-7): Kuerbisse gross + Originalfarbe (weisse Modulation).
+				# Vorher: 9 px in Blumenrot -> im Messbild nur rote Punkte, kein Kuerbis.
+				var kx := ox + float(6 + (h2 % 20))
+				var ky := oy + float(8 + ((h2 >> 3) % 16))
+				var ksc: float = 0.85 + 0.4 * float((h2 >> 5) % 100) / 100.0
+				flowers.append([Transform2D(0.0, Vector2(26.0, 26.0) * ksc, 0.0, Vector2(kx, ky)), Color.WHITE])
+			elif _do_flowers and season_id != "winter" and h2 % int(_T.get("flower_dens", 23)) == 0:
 				var fx := ox + float(6 + (h2 % 20))
 				var fy := oy + float(8 + ((h2 >> 3) % 16))
 				var fc: Color = B["flower_a"] if h2 % 3 == 0 else (B["flower_b"] if h2 % 3 == 1 else Color(0.94, 0.42, 0.62))
@@ -687,8 +1196,12 @@ func rebuild_visuals() -> void:
 					flowers.append([Transform2D(0.0, Vector2(7.0, 7.0), 0.0, Vector2(fx + 7.0, fy + 5.0)),
 						B["flower_b"] if h2 % 4 == 0 else Color(0.96, 0.88, 0.34)])
 	specks_mm = _build_multimesh("Specks", specks, null)
-	plants_mm = _build_multimesh("Blades", blades, TextureManager.get_texture("grass_tuft"))
+	plants_mm = _build_multimesh("Blades", blades, TextureManager.get_texture(str(_T.get("plant_tex", "grass_tuft"))))
 	flowers_mm = _build_multimesh("Flowers", flowers, flower_tex)
+	# v1.82 (C1): Eine Zeile, an der man die Boden-Deko ohne Screenshot prueft.
+	print("[VEG][SUM] biom=%s saison=%s stufe=%d speck=%d bueschel=%d blumen=%d plants=%s flowers=%s" % [
+		biome_id, season_id, detail_level, specks.size(), blades.size(), flowers.size(),
+		str(_do_plants), str(_do_flowers)])
 
 func _build_multimesh(nm: String, arr: Array, tex: Texture2D) -> MultiMeshInstance2D:
 	var mmi := MultiMeshInstance2D.new()
@@ -734,117 +1247,50 @@ func _tile_hash(x: int, y: int) -> int:
 	var h := (x * 73856093) ^ (y * 19349663)
 	return abs(h)
 
-const PLANET_TERRAIN := {
-	"earth": {
-		"ground": "checker",
-		"river": true,
-		# Runde 26: keine dunklen Grasbueschel mehr (wirkten dreckig) - dafuer Blumen
-		"plants": false, "flowers": true, "flower_tex": "", "flower_dens": 9, "fern_clusters": 0,
-		"obstacles": [
-			# Runde 63: Wiese war zu leer (76 Baeume auf der ganzen Karte).
-			# Mehr Baeume, mehr Steine, mehr Blueten als Farbtupfer.
-			{ "kind": "tree", "tex": "tree", "clusters": 96, "smin": 0.9, "smax": 1.25,
-			  "radius": 12.0, "rbase": 11.0, "yoff": 12.0, "foot": true, "footat": 0.9, "cmin": 1, "cmax": 2 },
-			{ "kind": "tree", "tex": "pbush_a", "texs": ["pbush_a", "pbush_b", "pbush_c", "pbush_d"],
-			  "clusters": 34, "smin": 0.65, "smax": 0.95,
-			  "radius": 8.0, "rbase": 0.0, "yoff": 4.0, "cmin": 1, "cmax": 2 },
-			{ "kind": "rock", "tex": "rock", "clusters": 56, "smin": 0.8, "smax": 1.3,
-			  "radius": 10.0, "rbase": 9.0, "yoff": 6.0, "cmin": 1, "cmax": 2 },
-			# Runde 26: Blueten als Farbtupfer
-			{ "kind": "rock", "tex": "jflower", "clusters": 18, "smin": 0.8, "smax": 1.2,
-			  "radius": 4.0, "rbase": 4.0, "yoff": 4.0, "cmin": 2, "cmax": 4 },
-			{ "kind": "rock", "tex": "jflower", "texs": ["jflower", "jflower_pink", "jflower_yellow", "jflower_blue"],
-			  "clusters": 12, "smin": 0.9, "smax": 1.3,
-			  "radius": 3.0, "rbase": 0.0, "yoff": 3.0, "cmin": 2, "cmax": 5 },
-			# v1.42 (P7.5): Steinfelder - Gruppen aus 2-5 Steinen verschiedener
-			# Groesse und Form (5 Varianten), damit ein "Feld" erkennbar ist.
-			{ "kind": "rock", "tex": "stone_v0",
-			  "texs": ["stone_v0", "stone_v1", "stone_v2", "stone_v3", "stone_v4"],
-			  "clusters": 22, "smin": 0.30, "smax": 0.75,
-			  "radius": 9.0, "rbase": 8.0, "yoff": 6.0, "cmin": 2, "cmax": 5, "feld": true }
-		]
-	},
-	"volt": {
-		"ground": "voltgrid",
-		"river": false,
-		"plants": false, "flowers": false, "flower_tex": "", "flower_dens": 30, "fern_clusters": 0,
-		"obstacles": [
-			{ "kind": "tree", "tex": "volt_pylon", "clusters": 17, "smin": 0.50, "smax": 0.85,
-			  "radius": 22.0, "rbase": 20.0, "yoff": 34.0, "foot": true, "footat": 0.90, "cmin": 1, "cmax": 1 },
-			{ "kind": "tree", "tex": "volt_antenna", "clusters": 13, "smin": 0.50, "smax": 0.80,
-			  "radius": 18.0, "rbase": 16.0, "yoff": 30.0, "foot": true, "footat": 0.90, "cmin": 1, "cmax": 1 },
-			{ "kind": "rock", "tex": "volt_capacitor", "clusters": 28, "smin": 0.50, "smax": 0.95,
-			  "radius": 17.0, "rbase": 16.0, "yoff": 14.0, "cmin": 1, "cmax": 3 },
-			{ "kind": "rock", "tex": "volt_spool", "clusters": 22, "smin": 0.40, "smax": 0.75,
-			  "radius": 15.0, "rbase": 14.0, "yoff": 12.0, "cmin": 1, "cmax": 2 },
-			{ "kind": "rock", "tex": "volt_wreck", "clusters": 20, "smin": 0.45, "smax": 0.85,
-			  "radius": 17.0, "rbase": 16.0, "yoff": 14.0, "cmin": 1, "cmax": 2 }
-		]
-	},
-	"mars": {
-		"ground": "regolith",
-		"plants": false, "flowers": false, "flower_tex": "", "fern_clusters": 0,
-		"obstacles": [
-			# RIESIGE Felsen aus echten Bilddateien (res://assets/rocks/, CC0 Kenney-Meteoriten
-			# auf Mars-Rostorange umgefaerbt). Keine gezeichneten Krater/Wolken mehr.
-			{ "kind": "tree", "tex": "mars_big_1", "texs": ["mars_big_1", "mars_big_2", "mars_big_3", "mars_big_4"],
-			  "clusters": 13, "smin": 0.34, "smax": 0.62, "radius": 74.0, "rbase": 70.0, "yoff": 44.0, "cmin": 1, "cmax": 2 },
-			{ "kind": "tree", "tex": "mars_big_3", "texs": ["mars_big_1", "mars_big_2", "mars_big_3", "mars_big_4"],
-			  "clusters": 9, "smin": 0.30, "smax": 0.52, "radius": 66.0, "rbase": 62.0, "yoff": 40.0, "cmin": 1, "cmax": 2 },
-			{ "kind": "rock", "tex": "mars_mid_1", "texs": ["mars_mid_1", "mars_mid_2", "mars_mid_3", "mars_mid_4"],
-			  "clusters": 30, "smin": 0.34, "smax": 0.64, "radius": 46.0, "rbase": 44.0, "yoff": 24.0, "cmin": 1, "cmax": 3 },
-			{ "kind": "rock", "tex": "mars_small_1", "texs": ["mars_small_1", "mars_small_2", "mars_small_3", "mars_small_4"],
-			  "clusters": 34, "smin": 0.30, "smax": 0.55, "radius": 26.0, "rbase": 30.0, "yoff": 14.0, "cmin": 1, "cmax": 4 }
-		]
-	},
-	"jungle": {
-		"ground": "canopy",
-		"river": true,
-		# Runde 26: weichere Töne + keine dunklen Grasbueschel (Nutzerfeedback)
-		"plants": false, "flowers": true, "flower_tex": "mushroom", "flower_dens": 26, "fern_clusters": 0,
-		"obstacles": [
-			# Runde 18: Dschungel nach den Referenzbildern des Nutzers
-			# (runde Wolkenkronen, Palmen, Trauerweide, seltener Urbaum) - bewusst
-			# NICHT so dicht wie in der Vorlage, damit man noch kaempfen kann
-			{ "kind": "tree", "tex": "jtree_round", "clusters": 18, "smin": 0.42, "smax": 0.70,
-			  "radius": 26.0, "rbase": 26.0, "yoff": 46.0, "foot": true, "footat": 0.90, "cmin": 1, "cmax": 2 },
-			{ "kind": "tree", "tex": "jtree_tall", "clusters": 12, "smin": 0.44, "smax": 0.72,
-			  "radius": 22.0, "rbase": 22.0, "yoff": 52.0, "foot": true, "footat": 0.92, "cmin": 1, "cmax": 2 },
-			# Runde 57: Palme als echte Bilddatei (CC0 Kenney, gruen abgestimmt
-			# + schwarze Kontur). hmin/hmax = gewuenschte Hoehe auf dem Schirm.
-			{ "kind": "tree", "tex": "jpalm_png", "clusters": 10, "smin": 0.48, "smax": 0.78,
-			  "hmin": 104.0, "hmax": 152.0,
-			  "radius": 20.0, "rbase": 20.0, "yoff": 56.0, "foot": true, "footat": 0.90, "cmin": 1, "cmax": 2 },
-			{ "kind": "tree", "tex": "jtree_willow", "clusters": 7, "smin": 0.42, "smax": 0.66,
-			  "radius": 24.0, "rbase": 24.0, "yoff": 44.0, "foot": true, "footat": 0.90, "cmin": 1, "cmax": 1 },
-			{ "kind": "tree", "tex": "jtree_ancient", "clusters": 3, "smin": 0.55, "smax": 0.85,
-			  "radius": 34.0, "rbase": 34.0, "yoff": 52.0, "foot": true, "footat": 0.90, "cmin": 1, "cmax": 1 },
-			{ "kind": "tree", "tex": "bamboo", "clusters": 10, "smin": 1.0, "smax": 1.55,
-			  "radius": 12.0, "rbase": 9.0, "yoff": 42.0, "cmin": 3, "cmax": 5 },
-			# Runde 57: Buesche als echte Bilddateien (zwei Varianten, per texs gemischt)
-			{ "kind": "rock", "tex": "jbush_big_png", "texs": ["jbush_big_png", "jbush_small_png"],
-			  "clusters": 14, "smin": 0.55, "smax": 0.95, "hmin": 38.0, "hmax": 66.0,
-			  "radius": 12.0, "rbase": 12.0, "yoff": 10.0, "cmin": 2, "cmax": 3 },
-			# Runde 57: Blaetterhaufen auf dem Boden (nur Deko, keine Kollision)
-			{ "kind": "rock", "tex": "jleafpile", "clusters": 9, "smin": 0.48, "smax": 0.78,
-			  "radius": 10.0, "rbase": 0.0, "yoff": 0.0, "cmin": 2, "cmax": 4 },
-			{ "kind": "rock", "tex": "fern", "clusters": 12, "smin": 0.8, "smax": 1.3,
-			  "radius": 8.0, "rbase": 8.0, "yoff": 14.0, "cmin": 2, "cmax": 3 },
-			{ "kind": "rock", "tex": "jvine", "clusters": 8, "smin": 0.7, "smax": 1.1,
-			  "radius": 6.0, "rbase": 0.0, "yoff": -40.0, "cmin": 1, "cmax": 2 },
-			{ "kind": "rock", "tex": "jmushroom_brown", "texs": ["jmushroom_brown", "jmushroom_brown", "jmushroom_red"],
-			  "clusters": 7, "smin": 0.7, "smax": 1.2,
-			  "radius": 5.0, "rbase": 5.0, "yoff": 6.0, "cmin": 2, "cmax": 5 },
-			{ "kind": "rock", "tex": "jreed", "clusters": 7, "smin": 0.7, "smax": 1.1,
-			  "radius": 5.0, "rbase": 5.0, "yoff": 6.0, "cmin": 2, "cmax": 4 },
-			{ "kind": "rock", "tex": "jrock", "clusters": 10, "smin": 0.6, "smax": 1.0,
-			  "radius": 12.0, "rbase": 12.0, "yoff": 6.0, "cmin": 1, "cmax": 3 },
-			{ "kind": "rock", "tex": "jflower", "texs": ["jflower", "jflower_pink", "jflower_yellow", "jflower_blue"],
-			  "clusters": 15, "smin": 0.7, "smax": 1.1,
-			  "radius": 4.0, "rbase": 4.0, "yoff": 4.0, "cmin": 2, "cmax": 4 }
-		
-		]
+
+func _luminanz(c: Color) -> float:
+	return (c.r * 0.299 + c.g * 0.587 + c.b * 0.114) * 255.0
+
+
+func _kachel_fuge(B: Dictionary, delta: float) -> Color:
+	# v1.77 (B): Fugenfarbe aus der BIOM-Palette, keine neue Farbe. Statt eines festen
+	# Mischgrades wird die Helligkeit auf `delta` unter die Palettenmitte gelegt:
+	# ein fester Mischgrad war auf Mars (Palette 90-122) praktisch unsichtbar und auf
+	# der Wiese zu hart. So ist der Abstand auf jeder Karte gleich gross.
+	var pal: Color = (B["light"] as Color).lerp(B["dark"], 0.5)
+	var lum: float = _luminanz(pal)
+	var f: float = maxf(0.0, lum - delta) / maxf(1.0, lum)
+	return Color(pal.r * f, pal.g * f, pal.b * f, 1.0)
+
+
+func kachel_info() -> Dictionary:
+	# v1.77 (B): Beleg-Schnittstelle fuer Messungen. Liefert GENAU die Werte, mit
+	# denen der Boden gebaut wird - das Harness rechnet nicht mit eigenen Zahlen.
+	var pattern := str(_terrain().get("ground", "checker"))
+	var kk: int = int(KACHEL_KANTE.get(pattern, 8))
+	var kf: int = int(KACHEL_FEIN_KANTE.get(pattern, 4))
+	var pp: int = [3, 6, 9][clampi(detail_level, 0, 2)]
+	return {
+		"biom": biome_id,
+		"muster": pattern,
+		"kk": kk,
+		"kachel_px": kk * tile_size,
+		"kf": kf,
+		"fein_px": kf * tile_size,
+		"pp": pp,
+		"misch": 0.0 if KACHEL_FUGE_EIGEN.has(pattern) else KACHEL_MISCH,
+		"delta": KACHEL_DELTA,
+		"fein_misch": KACHEL_FEIN_MISCH if kf > 0 else 0.0,
+		"fein_delta": KACHEL_FEIN_DELTA,
+		"var": KACHEL_VAR,
+		"fuge": _kachel_fuge(BIOMES.get(biome_id, BIOMES["meadow"]), KACHEL_DELTA).to_html(false),
 	}
+
+# v1.80 (A4): Erd-Sommer laeuft auf BiomDesert.TERRAIN, _terrain() faellt auf
+# BiomErde.TERRAIN zurueck. Gelaende + Cluster je Biom in map/biom_<id>.gd (A7-S1).
+const PLANET_TERRAIN := {
+	"desert": BiomDesert.TERRAIN, "earth": BiomErde.TERRAIN, "volt": BiomVolt.TERRAIN,
+	"mars": BiomMars.TERRAIN, "jungle": BiomJungle.TERRAIN
 }
 var ferns_mm: MultiMeshInstance2D = null
 # Runde 19: Fluss mit Bruecken (Nutzerwunsch) - Wasser blockiert, Bruecken queren
@@ -852,6 +1298,12 @@ var river_axis: int = 0
 var river_tiles: Array = []
 var bridges: Array = []
 var river_nodes: Array = []       # Wasser-Ebene, Bruecken, Waende -> werden beim Neuaufbau geraeumt
+var shore_tiles: Dictionary = {}  # v1.63 (C3): Kacheln am Wasser (Sandband)
+# Schalter fuer den Vorher/Nachher-Beleg (C3/C4): im Diag-Modus umstellbar.
+var RENDER_SHORE: bool = true
+var JUNGLE_SPECK_ON: bool = false
+var _shore_key: int = 0
+const nahes8 := KachelWerte.nahes8
 
 func _terrain() -> Dictionary:
 	return PLANET_TERRAIN.get(biome_id, PLANET_TERRAIN["earth"])
@@ -865,6 +1317,13 @@ func place_planet_obstacles(density: float = 1.0) -> void:
 			o.queue_free()
 	obstacles.clear()
 	obstacle_kinds.clear()
+	# v1.73 (A5): Schatten liegen NICHT in `obstacles` - ohne diesen Aufruf
+	# blieb bei jedem Run eine weitere Schattenlage auf der Karte stehen.
+	var _alt_schatten: int = shadow_sprites.size()
+	_free_shadows()
+	_last_shadow_meta.clear()
+	print("[SHADOW][AUFRAUM] vorher=%d frei=ja nachher=%d" % [_alt_schatten, shadow_sprites.size()])
+
 	var T: Dictionary = _terrain()
 	var specs: Array = T["obstacles"]
 	var total := 0
@@ -958,6 +1417,9 @@ func place_planet_obstacles(density: float = 1.0) -> void:
 						continue
 					spr = Sprite2D.new()
 					spr.texture = _tex
+					# v1.75: Original-Key merken, damit der Winter auf die kahle
+					# Variante tauschen kann und im Fruehjahr wieder zurueckfindet.
+					spr.set_meta("tex_key", tex_key0)
 					spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if (tex_key0 == "bamboo" or tex_key0 == "jungle_tree") else CanvasItem.TEXTURE_FILTER_LINEAR
 					spr.scale = Vector2(sc0, sc0)
 					spr.position = pos2
@@ -977,21 +1439,46 @@ func place_planet_obstacles(density: float = 1.0) -> void:
 				if not placed_ok or spr == null:
 					continue
 				var rbase := float(sp.get("rbase", sp["radius"]))
-				# Runde 58: Schlagschatten unter dem Prop (ausser Kruemel/Krater)
+				# v1.76: gerichteter Schlagschatten. Eine Ellipse pro Prop, auf
+				# derselben Achse wie das Licht (45 Grad nach rechts unten), entlang
+				# dieser Achse gestreckt und vom Fusspunkt weg versetzt. Eine Textur,
+				# keine Taps pro Pixel, keine Engine-Schatten.
 				if str(sp["kind"]) != "crater" and bool(sp.get("shadow", true)):
-					var fat := float(sp.get("footat", 0.5))
+					var fat := float(sp.get("footat", sp.get("foot", false) and 0.88 or 0.5))
 					var tsz: Vector2 = spr.texture.get_size()
 					var hh: float = tsz.y * spr.scale.y
+					var prop_w: float = tsz.x * spr.scale.x
+					var laenge: float = maxf(hh * LW.SCHATTEN_LAENGE, prop_w * 0.35)
+					var breite: float = prop_w * LW.SCHATTEN_BREITE
 					var sh := Sprite2D.new()
+					sh.name = "Shadow%d" % obstacles.size()
 					sh.texture = _get_shadow_tex()
 					sh.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-					# Runde 63: deutlich kleiner und heller - vorher wirkten die
-					# Schatten wie breite dunkle Pfuetzen unter den Baeumen.
-					var sw: float = tsz.x * spr.scale.x * 0.34
-					sh.scale = Vector2(sw / 32.0, sw * 0.46 / 32.0)
-					sh.position = Vector2(spr.position.x, spr.position.y + hh * fat - 2.0)
+					if SHADOW_ALT:
+						sh.scale = Vector2(breite / 32.0, breite * SHADOW_HOEHE_FAKTOR / 32.0)
+					else:
+						sh.scale = Vector2(laenge / float(SHADOW_TEX), breite / float(SHADOW_TEX))
+						sh.rotation = LW.SCHATTEN_WINKEL
+						sh.material = _shadow_mat()
+					var fuss_y: float = spr.position.y + spr.offset.y * spr.scale.y + hh * 0.5
+					var fuss := Vector2(spr.position.x, fuss_y - 2.0)
+					if SHADOW_ALT:
+						sh.position = fuss
+					else:
+						sh.position = fuss + LW.RICHTUNG * (laenge * LW.SCHATTEN_ABSTAND)
 					sh.z_index = -1
+					sh.modulate = _shadow_modulate(season_id)
+					if SHADOW_ALT:
+						sh.modulate = Color(0.05, 0.10, 0.06, 1.0)
 					add_child(sh)
+					shadow_sprites.append(sh)
+					_last_shadow_meta.append({
+						"idx": obstacles.size(), "kind": str(sp["kind"]),
+						"prop_w": prop_w, "breite": breite, "soll": prop_w * SHADOW_BREITE_FAKTOR,
+						"laenge": laenge, "winkel": sh.rotation,
+						"fuss_y": fuss_y, "sh_y": sh.position.y, "fat": fat,
+						"node": sh, "prop": spr, "tex": str(spr.texture.resource_path)
+					})
 				if rbase > 0.0:
 					_add_collision_body(spr, rbase, float(sp.get("yoff", 0.0)))
 				add_child(spr)
@@ -1159,4 +1646,7 @@ func clear_map() -> void:
 		if is_instance_valid(obs):
 			obs.queue_free()
 	obstacles.clear()
+	obstacle_kinds.clear()
+	_free_shadows()
+	_fade_sicher_weg()
 	queue_redraw()

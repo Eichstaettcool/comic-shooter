@@ -47,7 +47,9 @@ func _create_char_page() -> void:
 	right.add_child(fig_frame)
 	host.char_preview = TextureRect.new()
 	host.char_preview.name = "CharPreview"
-	host.char_preview.custom_minimum_size = Vector2(420, 420)
+	# v1.81 (A1): 384 = 6x der 64-px-Figurentextur (vorher 420 = 6,56x, dadurch
+	# ungleich breite Pixel trotz NEAREST).
+	host.char_preview.custom_minimum_size = Vector2(384, 384)
 	host.char_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	host.char_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	host.char_preview.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -102,7 +104,7 @@ func _create_char_page() -> void:
 	back.pressed.connect(host._close_pages)
 	box.add_child(back)
 	host.char_page.hide()
-	print("[CHAR][UI] neues Layout gebaut: 3 Felder + Figur 420 px")
+	print("[CHAR][UI] neues Layout gebaut: 3 Felder + Figur 384 px filter=nearest")
 
 
 func _char_field(key: String, caption: String) -> Control:

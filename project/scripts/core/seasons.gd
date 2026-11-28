@@ -4,6 +4,25 @@ extends RefCounted
 # Runde 138: Jahreszeiten aus game_manager.gd
 var host: Node = null
 
+# v1.80 (A2): Mars hat KEINE Jahreszeiten - dort liegt kein Schnee, und Blueten
+# im Frost sind Unsinn. Statt der vier Erd-Jahreszeiten hat Mars drei eigene
+# Zustaende mit eigener Wirkung (Nutzerentscheidung 19.11.2026).
+const MARS_STATES := [
+	{ "id": "klar", "name": "KLARE SICHT", "desc": "Ruhige Luft, weiter Horizont - keine Mali",
+	  "veg": 1.0, "speed": 1.0, "damage": 1.0, "loot": 1.0, "drift": 0.20, "ground_slow": 1.0,
+	  "color": Color(0.95, 0.55, 0.30), "price": 0 },
+	# WICHTIG (v1.80 Korrektur): Die ID ist "staub", NICHT "sturm". "sturm" ist bei
+	# Volt belegt (dunkelblaues Gewitter) - mit derselben ID bekam Mars den blauen
+	# Volt-Tint und einen dunkelblauen Boden.
+	{ "id": "staub", "name": "STAUBSTURM", "desc": "Staubschleier, kurze Sicht - Gegner -10% Tempo, +25% Loot",
+	  "veg": 1.0, "speed": 0.90, "damage": 1.0, "loot": 1.25, "drift": 0.24, "ground_slow": 0.97,
+	  "color": Color(0.86, 0.55, 0.32), "price": 0 },
+	{ "id": "daemmerung", "name": "DAEMMERUNG", "desc": "Kalte blaue Stunde, harte Schatten - Gegner +10% Tempo",
+	  "veg": 1.0, "speed": 1.10, "damage": 1.0, "loot": 1.0, "drift": 0.18, "ground_slow": 1.0,
+	  "color": Color(0.55, 0.60, 0.95), "price": 0 },
+]
+
+
 const SEASONS := [
 	{ "id": "spring", "name": "FRUEHLING", "desc": "Dichte Blaetter, Blueten — ruhiger Start",
 	  "veg": 1.0, "speed": 1.0, "damage": 1.0, "loot": 1.0, "drift": 0.0, "ground_slow": 1.0,
@@ -32,6 +51,10 @@ func season_data(sid: String = "") -> Dictionary:
 	for se in SEASONS:
 		if str(se["id"]) == want:
 			return se
+	# v1.80 (A2): Mars-Zustaende tragen dieselben Felder wie eine Jahreszeit
+	for se in MARS_STATES:
+		if str(se["id"]) == want:
+			return se
 	return SEASONS[0]
 
 
@@ -53,6 +76,11 @@ func season_display_name(planet: String, sid: String) -> String:
 			return "BLACKOUT"
 		"nebel":
 			return "NEBEL"
+		# v1.80 (A2): Mars-Zustaende
+		"klar":
+			return "KLARE SICHT"
+		"daemmerung":
+			return "DAEMMERUNG"
 	return sid.to_upper()
 
 
@@ -64,10 +92,21 @@ func season_gate_need(planet: String, sid: String) -> int:
 # v1.44 (K1): Preis je Jahreszeit PRO PLANET = Kartenpreis / 3.
 # ERDE ist kostenlos (Preis 0) und hat darum feste Einstiegspreise.
 const ERDE_SEASON_PRICES := [800, 1200, 1600]      # SOMMER / HERBST / WINTER
-const PLANETS := ["earth", "mars", "jungle", "volt"]
+# v1.77: JUNGLE STILLGELEGT (Rueckkehr moeglich) - der EINE Schalter fuer die Map.
+# Auf true stellen = Planet wieder in der Auswahl, Auswahl, Jahreszeiten und
+# Spielstand-Rueckfall ziehen automatisch nach. Kein zweiter Ort zu suchen.
+const JUNGLE_AKTIV := false
+# v1.77: PLANETS baut sich aus dem Schalter. Reihenfolge der Auswahl bleibt erhalten,
+# weil jungle vor volt einsortiert wird.
+var PLANETS: Array = (["earth", "mars", "jungle"] if JUNGLE_AKTIV else ["earth", "mars"]) + ["volt"]
 
 
 func season_price_for(planet: String, sid: String) -> int:
+	# v1.80: Mars-Zustaende und Volt-Jahreszeiten sind keine kaufbaren Erdsaisons.
+	# Vorher rechnete die Formel mit dem Kartenpreis und verlangte 8333 Gold fuer
+	# "klar" - deshalb war auf dem Mars NICHTS waehlbar.
+	if planet != "earth":
+		return 0
 	var d: Dictionary = season_data(sid)
 	if str(d["id"]) == "spring":
 		return 0
@@ -111,11 +150,39 @@ func season_mode_of(planet: String) -> String:
 	return str(host.season_mode[planet])
 
 
+func entries_for(planet: String) -> Array:
+	# v1.80: Die Karten-Seite baute bisher IMMER die vier Erd-Jahreszeiten - auf dem
+	# Mars standen damit Fruehling/Sommer/Herbst/Winter als gesperrte Knoepfe, und
+	# weil er keine Erd-Jahreszeit mehr freischalten kann, war dort nichts waehlbar.
+	if planet == "mars":
+		return MARS_STATES
+	if planet == "volt":
+		# Die Volt-Zustaende haben keine eigene Tabelle - die Felder kommen aus
+		# season_data() (Rueckfall auf die Erd-Werte), nur Name und Farbe sind eigen.
+		# Ohne die vollstaendigen Felder bricht die Karten-Seite bei "desc" ab.
+		var out: Array = []
+		for sid in host.volt_seasons():
+			var d: Dictionary = season_data(str(sid)).duplicate()
+			d["id"] = str(sid)
+			d["name"] = season_display_name(planet, str(sid))
+			d["color"] = Color(0.60, 0.70, 1.00)
+			d["price"] = 0
+			out.append(d)
+		return out
+	return SEASONS
+
+
 func season_pool(planet: String) -> Array:
 	# Nur freigeschaltete Jahreszeiten dieses Planeten, in SEASONS-Reihenfolge
 	var out: Array = []
 	if planet == "volt":
 		for sid in host.volt_seasons():
+			if host.is_season_unlocked(planet, sid):
+				out.append(sid)
+		return out
+	# v1.80 (A2): Mars bekommt keine Erd-Jahreszeiten mehr (kein Schnee auf Mars)
+	if planet == "mars":
+		for sid in host.mars_states():
 			if host.is_season_unlocked(planet, sid):
 				out.append(sid)
 		return out
@@ -235,5 +302,6 @@ func migrate_unlocks() -> void:
 			arr.push_front("spring")
 		neu += arr.size()
 	print("[PROFILE][MIGR] saisons alt=%d neu=%d gratis=%d" % [alt, neu, gratis])
-	for planet in ["earth", "mars", "jungle", "volt"]:
+	# v1.77: JUNGLE STILLGELEGT (Rueckkehr moeglich) - Log nur ueber die aktive Liste
+	for planet in PLANETS:
 		print("[PROFILE][SEASON] %s frei=%d" % [planet, (host.season_unlocks.get(planet, []) as Array).size()])

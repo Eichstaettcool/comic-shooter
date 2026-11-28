@@ -6,6 +6,11 @@ extends RefCounted
 # ohne Klassenprefix auf.
 const OUTLINE := Color(0.08, 0.08, 0.1)
 const SHADOW := Color(0, 0, 0, 0.25)
+# v1.73 (A4): Der gemalte Schatten in den Prop-Texturen ist standardmaessig AUS.
+# Ein Prop bekam sonst zwei Schatten: die Ellipse in der Textur plus das
+# Schatten-Sprite aus map_generator. Der Schalter bleibt fuer den Vorher-Beleg
+# (COMIC_SHADOW_PAINTED=1 setzt ihn beim Start).
+static var PAINTED_SHADOW: bool = false
 const _AA_N: int = 4
 # v1.43 (S6.2): Abtastrate fuer Dreiecks-Kanten. Grosse Flaechen (Kistenspitzen)
 # laufen mit 2x2, kleine Formen mit 4x4 - sonst kostet ein Strahl ~0,5 s.
@@ -14,6 +19,10 @@ static var _aa_n: int = 4
 # static, weil die Zeichner jetzt klassenlos (static) sind - Probe bestaetigt,
 # dass abgeleitete Klassen denselben Speicher sehen.
 static var _aa: bool = false
+# v1.68 (B3-Fix): Belegzeilen fuer die Rechteck-Kantenglaettung, je Zustand
+# einmal (R1: nur gezaehlte Werte, keine Schaetzung).
+static var _aa_rect_log_an: bool = false
+static var _aa_rect_log_aus: bool = false
 
 
 static func _new_img(w: int, h: int) -> Image:
@@ -92,12 +101,22 @@ static func _aa_cov_ellipse(x: int, y: int, cx: float, cy: float, rx: float, ry:
 
 
 static func _aa_cov_rect(x: int, y: int, x0: int, y0: int, w: int, h: int) -> float:
+	# v1.68 (B3-Fix): Abtastgrenzen in PIXELMITTPUNKT-Koordinaten.
+	# Das Rechteck deckt die Mittelpunkte x0..x0+w-1 ab. Damit liegt die linke
+	# Randspalte geometrisch halb im Rechteck (cov=0.5) und die rechte ebenso -
+	# das ist die exakte Teildeckung eines ganzzahligen Rechtecks (mehr als
+	# 0/0.5/1 ist bei achsenparallelen Kanten nicht moeglich).
+	# Vorher standen hier die Pixelkanten x0..x0+w; auf dem ganzzahligen Raster
+	# fielen alle 16 Abtastpunkte entweder ganz innen oder ganz aussen, cov war
+	# also immer 0.0 oder 1.0 - der Helfer lieferte nie eine Glaettung.
+	var grenze_x: float = float(x0 + w - 1)
+	var grenze_y: float = float(y0 + h - 1)
 	var hit: int = 0
 	for sy in range(_AA_N):
 		var py: float = float(y) - 0.5 + (float(sy) + 0.5) / float(_AA_N)
 		for sx in range(_AA_N):
 			var px: float = float(x) - 0.5 + (float(sx) + 0.5) / float(_AA_N)
-			if px >= float(x0) and px < float(x0 + w) and py >= float(y0) and py < float(y0 + h):
+			if px >= float(x0) and px < grenze_x and py >= float(y0) and py < grenze_y:
 				hit += 1
 	return float(hit) / float(_AA_N * _AA_N)
 
@@ -200,9 +219,39 @@ static func _ring(img: Image, cx: float, cy: float, r: float, thickness: float, 
 
 
 static func _rect(img: Image, x0: int, y0: int, w: int, h: int, c: Color) -> void:
+	# v1.68 (B3-Fix): Bisher schrieb _rect IMMER harte Rechtecke - auch bei
+	# aktivem _aa. Deshalb blieben Staemme (_trunk) und die Willow-Straenge
+	# treppig, obwohl _aa_cov_rect seit v1.43 bereitstand (und nirgends benutzt
+	# wurde). Neu: bei _aa == true werden nur die Randpixel ueber
+	# _aa_cov_rect + _aa_blend geblendet; das Innere (cov 1.0) schreibt weiter
+	# hart, damit Flaechen und Deckkraft unveraendert bleiben.
+	# Bei _aa == false laeuft unveraendert der alte Zweig - Bodenkacheln und
+	# alle anderen Aufrufer bleiben bit-identisch.
+	if not _aa:
+		for x in range(x0, x0 + w):
+			for y in range(y0, y0 + h):
+				_px(img, x, y, c)
+		if not _aa_rect_log_aus:
+			_aa_rect_log_aus = true
+			print("[TEX][AA][RECT] aa=false blenden=0 px")
+		return
+	# 1 px breite/hohe Streifen koennen keine Teildeckung haben (cov waere 0.0,
+	# der Streifen wuerde verschwinden) - sie bleiben ein harter Schreibvorgang.
+	var duenn: bool = w < 2 or h < 2
+	var erst: bool = not _aa_rect_log_an
+	if erst:
+		_aa_rect_log_an = true
+	var geblendet: int = 0
 	for x in range(x0, x0 + w):
 		for y in range(y0, y0 + h):
-			_px(img, x, y, c)
+			var cov: float = 1.0 if duenn else _aa_cov_rect(x, y, x0, y0, w, h)
+			if cov >= 1.0:
+				_px(img, x, y, c)
+			elif cov > 0.0:
+				_aa_blend(img, x, y, c, cov)
+				geblendet += 1
+	if erst:
+		print("[TEX][AA][RECT] aa=true blenden=%d px" % geblendet)
 
 
 static func _rect_tex(color: Color, size: int) -> ImageTexture:
@@ -306,10 +355,12 @@ const HAND_ANCHOR := [
 # v1.42 (P11.3): Rigs, deren Skin eine eigene Waffen-Deko zeichnet. Die Deko wird
 # ausgeblendet, sobald die echte Waffe in der Hand liegt (sonst doppelt).
 const RIG_DECO_WEAPON := [false, false, false, false, false, false, false, false, false, false, false,
-	true, false, true, true, true, true]   # 12 (Oni) zeichnet bewusst keine Waffe
+	true, false, true, true, true, true, false, false, false]   # 12 (Oni) zeichnet bewusst keine Waffe; 17-19 = gemalte PNG-Skins
 const COLOR_NAMES := ["BLAU", "ROT", "GRUEN", "GELB", "LILA", "WEISS", "ORANGE", "CYAN", "ROSA", "STAHL"]
 const RIG_NAMES := ["STANDARD", "PANZERHELD", "NINJA", "ROBOTER", "COMIC-HELD", "MARS-MARSCHALL", "GEIST", "WIKINGER", "ALIEN", "SPINNENMANN", "ZOMBIE",
-	"EISENKARDINAL", "ONI-FELDHERR", "EWIGER HERRSCHER", "KAPITAEN ROST", "FROSTBEIL", "GRINSER"]   # v1.41 (N5): 17 Skins
+	"EISENKARDINAL", "ONI-FELDHERR", "EWIGER HERRSCHER", "KAPITAEN ROST", "FROSTBEIL", "GRINSER",
+	# v1.63 (G7): drei Challenge-Skins, NUR ANGEHAENGT (Indizes sind gespeichert)
+	"NINJA-PANZERSCHILD", "NINJA-SCHATTENKLINGE", "NINJA-STURMPANZER"]   # 20 Skins
 const HAT_NAMES := ["OHNE", "KAPPE", "COWBOY", "KRONE", "ZYLINDER", "WOLLMÜTZE", "PIRAT", "STROHHUT", "WIKINGER", "STERN", "HALO", "ANTENNE", "KRÖNCHEN", "STIRNBAND", "BRILLE", "ABZEICHEN", "RUCKSACK", "HÖRNER", "BLATTKRANZ", "ELEKTRO-ANTENNE", "KRISTALL-HALO", "DROHNE", "SCHULTERPLATTEN", "STERNEN-HALO", "STERNCHEN"]
 const PLAYER_COLORS := [
 	{ "shirt": Color(0.20, 0.60, 1.00), "pants": Color(0.15, 0.25, 0.55) },
