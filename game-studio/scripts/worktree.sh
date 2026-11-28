@@ -10,8 +10,8 @@
 #   bash game-studio/scripts/worktree.sh merge <name>  (NUR nach Kopf-Pruefung)
 set -euo pipefail
 CMD="${1:-}"; NAME="${2:-}"
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-BASE="${WT_BASE:-$(cd "$ROOT/.." && pwd)/comic-shooter-wt}"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -W)"
+BASE="${WT_BASE:-$(cd "$ROOT/.." && pwd -W)/comic-shooter-wt}"
 mkdir -p "$BASE"
 
 case "$CMD" in

@@ -9,7 +9,7 @@ LOGDIR="logs_b18812"; mkdir -p "$LOGDIR"
 
 echo "[VERIFY] Import/Parse ..."
 timeout -k 5 240 "$GODOT" --headless --path project --import > "$LOGDIR/verify_imp.log" 2>&1
-ERR=$(grep -ac 'SCRIPT ERROR\|Parse Error' "$LOGDIR/verify_imp.log" 2>/dev/null || echo 0)
+ERR=$(grep -ac 'SCRIPT ERROR\|Parse Error' "$LOGDIR/verify_imp.log" 2>/dev/null); ERR=${ERR:-0}
 echo "[VERIFY] IMPORT_ERR=$ERR"
 
 echo "[VERIFY] Probe Kollision ..."
