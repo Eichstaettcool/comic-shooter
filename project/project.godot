@@ -1,5 +1,6 @@
 [application]
 config_name = "ComicShooter"
+config/version = "1.99"
 run/main_scene = "res://scenes/Main.tscn"
 config/icon = "res://icon.png"
 ; v1.43 (S1.4): Android-Zurueck beendet die App NICHT mehr - das UI faengt
@@ -17,10 +18,9 @@ Ads="*res://scripts/autoload/ads_service.gd"
 ; v1.72 (A3): PlayFab-TitleId. Leer = offline (kein Request, kein Absturz).
 ; Kann per Umgebungsvariable PLAYFAB_TITLE_ID uebersteuert werden.
 [online]
-; v1.73 (E1): backend=ntfy braucht keinen Account (Teststufe, Topic-Cache 12 h);
-; backend=playfab braucht playfab_title_id (Produktion, dauerhaft).
-backend="ntfy"
-ntfy_topic="comic_shooter_lb_v173_k7m2"
+; Leer wählt automatisch den HTTP-Server, sobald eine URL konfiguriert ist.
+backend=""
+lb_url=""
 playfab_title_id=""
 
 [fx]

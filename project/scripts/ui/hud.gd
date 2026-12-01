@@ -865,7 +865,10 @@ func set_fps_label(on: bool) -> void:
 
 
 func update_target_arrow(show_it: bool, dir: Vector2) -> void:
-	# Runde 31: kleiner Pfeil in Richtung des letzten Wellen-Monsters
+	if not show_it:
+		if host.target_arrow != null:
+			host.target_arrow.hide()
+		return
 	if host.target_arrow == null:
 		if host.hud == null:
 			return
@@ -881,10 +884,7 @@ func update_target_arrow(show_it: bool, dir: Vector2) -> void:
 		host.target_arrow.process_mode = Node.PROCESS_MODE_ALWAYS
 		host.target_arrow.z_index = 60
 		host.hud.add_child(host.target_arrow)
-	if not show_it:
-		host.target_arrow.visible = false
-		return
-	host.target_arrow.visible = true
+	host.target_arrow.show()
 	var c: Vector2 = host.hud.size * 0.5
 	var r: float = minf(host.hud.size.x, host.hud.size.y) * 0.17
 	host.target_arrow.position = c + dir.normalized() * r

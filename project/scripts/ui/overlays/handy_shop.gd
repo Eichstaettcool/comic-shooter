@@ -228,7 +228,7 @@ func _karten_bauen(d: Dictionary) -> void:
 			icon_key = str(host.call("shop_icon_key", id))
 		if icon_key != "":
 			var ic: TextureRect = TextureRect.new()
-			ic.texture = TextureManager.get_texture(icon_key)
+			ic.texture = TextureManager.textures.get(icon_key, TextureManager.textures.get("chest"))
 			ic.custom_minimum_size = Vector2(96.0 * k, 96.0 * k)
 			ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED

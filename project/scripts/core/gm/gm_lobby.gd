@@ -16,7 +16,6 @@ signal start_abgelehnt(grund: String)
 
 const MODUS: Array = ["endlos", "runden", "challenge"]
 const GRAD: Array = ["leicht", "normal", "schwer", "hardcore"]
-const GRAD_RUNDEN: Dictionary = {"leicht": "leicht", "normal": "normal", "schwer": "schwer", "hardcore": "hart"}
 const MODUS_GAME: Dictionary = {"endlos": 0, "runden": 2}
 const PHASEN: Array = ["LOBBY", "COUNTDOWN", "RUN", "ENDE"]
 
@@ -26,7 +25,7 @@ var lokale_seq: int = 0
 var ist_server: bool = false
 var _optim_feld: String = ""
 var _optim_wert: String = ""
-var _sig_verbunden: bool = false
+
 var _hb: float = 0.0
 var _cd_timer: float = -1.0
 var _cd_wert: int = -1
@@ -53,6 +52,9 @@ func _standard_zustand() -> Dictionary:
 
 # Vom GameManager beim Start aufgerufen.
 func init_lobby(ist_bildschirm: bool) -> void:
+	var kern := _net()
+	if kern != null and not kern.is_connected("lobby_paket", _on_lobby_paket):
+		kern.connect("lobby_paket", _on_lobby_paket)
 	ist_server = ist_bildschirm
 	zustand = _standard_zustand()
 	lokale_seq = 0
@@ -78,13 +80,16 @@ func _mein_slot() -> int:
 	return 1
 
 
+func beenden() -> void:
+	var kern := _net()
+	if kern != null and kern.is_connected("lobby_paket", _on_lobby_paket):
+		kern.disconnect("lobby_paket", _on_lobby_paket)
+	ist_server = false
+	_cd_timer = -1.0
+	_ende_timer = -1.0
+	zustand.clear()
+
 func _process(delta: float) -> void:
-	if not _sig_verbunden:
-		var n = _net()
-		if n != null and n.has_signal("lobby_paket"):
-			n.connect("lobby_paket", _on_lobby_paket)
-			_sig_verbunden = true
-			print("[LOBBY][NET] lobby_paket verbunden server=%s" % str(ist_server))
 	# Heartbeat: Host sendet 1 Hz den STATE (Sicherheitsnetz, §4.6).
 	if ist_server and str(zustand.get("phase", "LOBBY")) == "LOBBY":
 		_hb += delta
@@ -270,7 +275,7 @@ func _starte_run() -> void:
 		host.set("game_mode", int(MODUS_GAME.get(modus, 0)))
 		var gi: int = GRAD.find(grad)
 		host.set("difficulty", gi if gi >= 0 else 1)
-		host.set("round_difficulty", str(GRAD_RUNDEN.get(grad, "normal")))
+		host.set("round_difficulty", str(GRAD[gi]) if gi >= 0 else "normal")
 	print("[LOBBY][LOS] modus=%s grad=%s difficulty=%d runden=%s" % [
 		modus, grad, int(host.get("difficulty")) if host != null else -1,
 		str(host.get("round_difficulty")) if host != null else "?"])

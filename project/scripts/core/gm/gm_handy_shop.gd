@@ -15,6 +15,8 @@ extends "res://scripts/core/gm/gm_difficulty.gd"
 func mp_phase() -> String:
 	# v1.88 (P1): Phase fuer den Snapshot - "over" ist der Ausloeser fuer den
 	# Neustart-Knopf auf dem Handy.
+	if current_state == GameState.MENU or current_state == GameState.LOBBY:
+		return "lobby"
 	if current_state == GameState.DEAD:
 		return "over"
 	if in_shop:

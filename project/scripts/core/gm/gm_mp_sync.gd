@@ -70,7 +70,13 @@ func start_lan_host(wanted_players: int = 2) -> void:
 	# v1.86: Standard ist der neue Kern (mp_net). Der alte NetManager startet nur
 	# noch mit COMIC_NET=alt.
 	if _kern_aktiv():
-		_mp_starten(true)
+		if mp_aktiv():
+			return
+		var host_err := _mp_starten(true, NetManager.ENET_PORT)
+		if host_err != OK:
+			_lan_fehler("Host auf Port %d konnte nicht starten (%s)." % [NetManager.ENET_PORT, error_string(host_err)])
+			return
+		NetManager.stop_scan()
 		# v1.88 (B188-1): Run-Texturen als Haepfchen-Queue anlegen. Der Treiber
 		# in _process baut sie, waehrend der Host auf Handys wartet - so steht
 		# beim Startknopf kein 19-Sekunden-Block und das Handy bleibt verbunden.
@@ -116,19 +122,22 @@ func start_lan_host(wanted_players: int = 2) -> void:
 	if ui_manager != null and ui_manager.get("lan_status") != null:
 		ui_manager.lan_status.text = "HOST: %s  ·  PORT %d" % [NetManager.get_local_ip(), NetManager.ENET_PORT]
 
-func start_lan_join(ip: String) -> void:
+func start_lan_join(ip: String, port: int = 0) -> void:
 	# v1.86: Der Client verbindet sich ueber den Kern (kein alter NetManager mehr).
 	if _kern_aktiv():
-		kern_server_ip = ip
-		TextureManager.prebuild_run()
-		_mp_starten(false)
-		current_state = GameState.LOBBY
-		ui_manager.show_lobby(false, 0)
-		if lobby != null:
-			lobby.call("init_lobby", false)
-		if couch_ui != null:
-			couch_ui.call("zeigen", false)
-		print("[KERN][LOBBY] host=false ip=%s port=%d" % [ip, NetManager.ENET_PORT])
+		if mp_aktiv():
+			return
+		kern_server_ip = ip.strip_edges()
+		if kern_server_ip.is_empty():
+			_lan_fehler("Bitte die IP des Hosts eingeben.")
+			return
+		var ziel_port := NetManager.ENET_PORT if port == 0 else port
+		var err := _mp_starten(false, ziel_port)
+		if err != OK:
+			_lan_fehler("Verbindung zu %s:%d fehlgeschlagen (%s)." % [kern_server_ip, ziel_port, error_string(err)])
+			return
+		if ui_manager.lan_status:
+			ui_manager.lan_status.text = "Verbinde mit %s:%d ..." % [kern_server_ip, ziel_port]
 		return
 	# v1.61 (C4): Die Run-Texturen VOR dem Verbindungsaufbau erzeugen. Der
 	# Client braucht sie beim Kartenaufbau (Fluss/Ufer/Grund); wurde dort
@@ -145,7 +154,47 @@ func start_lan_join(ip: String) -> void:
 	ui_manager.show_lobby(false, 0)
 	print("LOBBY: verbinde mit ", ip)
 
+func _on_mp_welcome(slot: int) -> void:
+	my_slot = slot
+	NetManager.stop_scan()
+	current_state = GameState.LOBBY
+	ui_manager.show_lobby(false, slot)
+	if lobby != null:
+		lobby.call("init_lobby", false)
+	if couch_ui != null:
+		couch_ui.call("zeigen", false)
+
+func _lan_fehler(grund: String) -> void:
+	if not ui_manager.lan_panel or not ui_manager.lan_panel.visible:
+		ui_manager.show_start_screen()
+	ui_manager._open_lan_panel()
+	ui_manager.lan_status.text = grund
+
+func _on_mp_fehler(grund: String, kern: Node) -> void:
+	if NetManager.mp_ref != kern:
+		return
+	leave_lobby()
+	_lan_fehler(grund)
+
 func leave_lobby() -> void:
+	if lobby != null:
+		lobby.call("beenden")
+	_mp_shop_letzte.clear()
+	if is_instance_valid(_handy_shop):
+		_handy_shop.queue_free()
+		_handy_shop = null
+	if is_instance_valid(_handy_hud):
+		for panel_name in ["LeftPanel", "RightPanel"]:
+			var panel = ui_manager.hud.get_node_or_null(panel_name)
+			if panel != null:
+				panel.show()
+		_handy_hud.queue_free()
+		_handy_hud = null
+	if ysort != null:
+		ysort.visible = true
+	coop_client = false
+	coop_host = false
+	my_slot = 1
 	NetManager.leave()
 	players.clear()
 	slot_profiles.clear()

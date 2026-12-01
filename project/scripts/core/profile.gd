@@ -37,116 +37,128 @@ const OLD_RIG_NAMES := ["STANDARD", "PANZERHELD", "NINJA", "ROBOTER", "COMIC-HEL
 const OLD_HAT_NAMES := ["OHNE", "KAPPE", "COWBOY", "KRONE", "ZYLINDER", "WOLLMÜTZE", "PIRAT", "STROHHUT", "WIKINGER", "STERN", "HALO", "ANTENNE", "KRÖNCHEN", "STIRNBAND", "BRILLE", "ABZEICHEN", "RUCKSACK", "HÖRNER", "BLATTKRANZ", "ELEKTRO-ANTENNE", "MARS-VISIER", "KRISTALL-HALO", "DROHNE", "BLITZ-SCHWEIF", "SCHULTERPLATTEN", "STERNEN-HALO", "METEOR", "NEON-AURA", "STERNCHEN"]
 
 
+const PROFILE_PATH := "user://profile.save"
+const PROFILE_BACKUP := PROFILE_PATH + ".bak"
+
+
+func _read_profile(path: String) -> Variant:
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null or file.get_length() < 4:
+		return null
+	var data: Variant = file.get_var()
+	if file.get_error() != OK or not data is Dictionary or data.is_empty():
+		return null
+	return data
+
+
 func _load_profile() -> void:
-	if not FileAccess.file_exists("user://profile.save"):
-		return
-	var f := FileAccess.open("user://profile.save", FileAccess.READ)
-	if f == null:
-		return
-	var d = f.get_var()
-	f.close()
-	if typeof(d) == TYPE_DICTIONARY:
-		var ver: int = int(d.get("version", 2))
-		# v1.49: Vorab-Kaeufe (Trank/Bombe/Schnellfeuer) sind entfernt.
-		var q_alt = d.get("quick", {})
-		if typeof(q_alt) == TYPE_DICTIONARY and q_alt.size() > 0:
-			print("[SHOP][MIGR] quick_buffs verworfen eintraege=%d grund=vorabkauf_entfernt_v149" % q_alt.size())
-		host.p_name = str(d.get("name", "HELD"))
-		host.p_color = int(d.get("color", 0))
-		host.p_hat = clampi(int(d.get("hat", 0)), 0, HAT_RARITY.size() - 1)
-		var u = d.get("unlocked", [0, 1])
-		if typeof(u) == TYPE_ARRAY:
-			host.unlocked_hats = u
-		# Runde 47: Skins (Rigs) persistent - vorher gingen sie bei jedem
-		# Neustart verloren, dadurch waren alle Skins wieder gesperrt
-		var ur = d.get("unlocked_rigs", [0])
-		if typeof(ur) == TYPE_ARRAY:
-			host.unlocked_rigs = ur
-		if not host.unlocked_rigs.has(0):
-			host.unlocked_rigs.append(0)
-		host.p_rig = int(d.get("p_rig", 0))
-		if not host.unlocked_rigs.has(host.p_rig):
-			host.p_rig = 0
-		# v1.41 (S5): die IDs sind die Wahrheit - der Index wird daraus neu bestimmt
-		var _rid: String = str(host.get_meta("p_rig_id", ""))
-		var _hid: String = str(host.get_meta("p_hat_id", ""))
-		if _rid != "":
-			var _ri: int = TextureManager.RIG_NAMES.find(_rid)
-			host.p_rig = _ri if _ri >= 0 else 0
-		if _hid != "":
-			var _hi: int = TextureManager.HAT_NAMES.find(_hid)
-			host.p_hat = _hi if _hi >= 0 else 0
-		# Meta-Progression (Runde 11)
-		host.gold = int(d.get("gold", 0))
-		host.xp_total = int(d.get("xp_total", 0))
-		# v1.62 (C1): Spieler-Level und Account-XP (Default Level 1 / 0 XP)
-		host.p_level = maxi(1, int(d.get("p_level", 1)))
-		host.p_xp = maxi(0, int(d.get("p_xp", 0)))
-		# v1.63 (B5): Erfolge + Zaehler (Profil v6). Altprofile starten leer.
-		var a_alt = d.get("achievements", {})
-		if typeof(a_alt) == TYPE_DICTIONARY:
-			host.ach = a_alt
-		var s_alt = d.get("ach_stats", {})
-		if typeof(s_alt) == TYPE_DICTIONARY:
-			for k in (s_alt as Dictionary).keys():
-				host.ach_stats[k] = int(s_alt[k])
-		host.bildschirm_effekte = bool(d.get("bildschirm_effekte", true))
-		if ver < 6:
-			print("[PROFILE][MIGR] von=v%d nach=v6 achievements=%d ok=true" % [ver, (host.ach as Dictionary).size()])
-		var uc = d.get("unlocked_colors", [0, 1])
-		if typeof(uc) == TYPE_ARRAY:
-			host.unlocked_colors = uc
-		var um = d.get("unlocked_maps", ["earth"])
-		if typeof(um) == TYPE_ARRAY:
-			host.unlocked_maps = um
-		host.active_map = str(d.get("active_map", "earth"))
-		# Migration alter Profile ("meadow" -> "earth")
-		for i in range(host.unlocked_maps.size()):
-			if str(host.unlocked_maps[i]) == "meadow" or str(host.unlocked_maps[i]) == "desert" or str(host.unlocked_maps[i]) == "ice" or str(host.unlocked_maps[i]) == "lava":
-				host.unlocked_maps[i] = "earth"
-		if host.active_map == "meadow" or not host.is_map_unlocked(host.active_map):
-			host.active_map = "earth"
-		if not host.unlocked_maps.has("earth"):
-			host.unlocked_maps.append("earth")
-		host.best_run_xp = int(d.get("best_run_xp", 0))
-		# v1.42 (P9.6): Rueckfall auf die REISE-Map statt auf das alte Biom "meadow"
-		if not host.is_map_unlocked(host.active_map):
-			host.active_map = "earth"
-		# v1.48 (A1): Boosts aus alten Profilen verwerfen (kein Dialog, kein Absturz)
-		var bs_alt = d.get("boosts", {})
-		if typeof(bs_alt) == TYPE_DICTIONARY and bs_alt.size() > 0:
-			print("[SHOP][MIGR] boosts verworfen eintraege=%d grund=funktion_entfernt_v148" % bs_alt.size())
-		var asea = d.get("active_season", {})
-		if typeof(asea) == TYPE_DICTIONARY:
-			host.active_season = asea
-		host.difficulty = int(d.get("difficulty", 1))
-		# v1.42 (P4.1): Musiklautstaerke
-		host.music_volume = clampi(int(d.get("music_volume", 80)), 0, 100)
-		SoundManager.set_music_volume(host.music_volume)
-		host.biome_flash_on = bool(d.get("biome_flash", true))
-		host.aim_assist = int(d.get("aim_assist", 1))
-		host.tip_shown = bool(d.get("tip_shown", false))
-		var sunl = d.get("season_unlocks", {})
-		if typeof(sunl) == TYPE_DICTIONARY:
-			host.season_unlocks = sunl
-		var smode = d.get("season_mode", {})
-		if typeof(smode) == TYPE_DICTIONARY:
-			host.season_mode = smode
-		host.lang = str(d.get("lang", "de"))
-		# v1.81 (E2): Bestenlisten-Server (Default leer -> lokaler Modus).
-		# Alte Profile ohne diese Schluessel laden normal - kein Migrations-
-		# Bedarf, PROFILE_VERSION bleibt 7.
-		ProfileModule.lb_server_url = str(d.get("lb_server_url", ""))
-		ProfileModule.lb_url_gesetzt = bool(d.get("lb_url_gesetzt", false))
-		# v1.71 (D1): pendent Level-Ups (auf der Startseite abzuholen)
-		host.pending_levelups = maxi(0, int(d.get("pending_levelups", 0)))
-		if host.pending_levelups > 0:
-			print("[PROFILE][LOAD] pending_levelups=%d (abholen möglich)" % host.pending_levelups)
-		# v1.44 (C1): Aufgaben-Zustand
-		var ch = d.get("challenges", {})
-		if typeof(ch) == TYPE_DICTIONARY:
-			host.challenges = ch
-			print("[PROFILE][CHAL] geladen aufgaben=%d" % ch.size())
+	var d: Variant = _read_profile(PROFILE_PATH)
+	if d == null:
+		d = _read_profile(PROFILE_BACKUP)
+		if d == null:
+			return
+		print("[PROFILE][LOAD] Sicherung geladen")
+	var ver: int = int(d.get("version", 2))
+	# v1.49: Vorab-Kaeufe (Trank/Bombe/Schnellfeuer) sind entfernt.
+	var q_alt = d.get("quick", {})
+	if typeof(q_alt) == TYPE_DICTIONARY and q_alt.size() > 0:
+		print("[SHOP][MIGR] quick_buffs verworfen eintraege=%d grund=vorabkauf_entfernt_v149" % q_alt.size())
+	host.p_name = str(d.get("name", "HELD"))
+	host.p_color = int(d.get("color", 0))
+	host.p_hat = clampi(int(d.get("hat", 0)), 0, HAT_RARITY.size() - 1)
+	var u = d.get("unlocked", [0, 1])
+	if typeof(u) == TYPE_ARRAY:
+		host.unlocked_hats = u
+	# Runde 47: Skins (Rigs) persistent - vorher gingen sie bei jedem
+	# Neustart verloren, dadurch waren alle Skins wieder gesperrt
+	var ur = d.get("unlocked_rigs", [0])
+	if typeof(ur) == TYPE_ARRAY:
+		host.unlocked_rigs = ur
+	if not host.unlocked_rigs.has(0):
+		host.unlocked_rigs.append(0)
+	host.p_rig = int(d.get("p_rig", 0))
+	if not host.unlocked_rigs.has(host.p_rig):
+		host.p_rig = 0
+	# v1.41 (S5): die IDs sind die Wahrheit - der Index wird daraus neu bestimmt
+	var _rid: String = str(host.get_meta("p_rig_id", ""))
+	var _hid: String = str(host.get_meta("p_hat_id", ""))
+	if _rid != "":
+		var _ri: int = TextureManager.RIG_NAMES.find(_rid)
+		host.p_rig = _ri if _ri >= 0 else 0
+	if _hid != "":
+		var _hi: int = TextureManager.HAT_NAMES.find(_hid)
+		host.p_hat = _hi if _hi >= 0 else 0
+	# Meta-Progression (Runde 11)
+	host.gold = int(d.get("gold", 0))
+	host.xp_total = int(d.get("xp_total", 0))
+	# v1.62 (C1): Spieler-Level und Account-XP (Default Level 1 / 0 XP)
+	host.p_level = maxi(1, int(d.get("p_level", 1)))
+	host.p_xp = maxi(0, int(d.get("p_xp", 0)))
+	# v1.63 (B5): Erfolge + Zaehler (Profil v6). Altprofile starten leer.
+	var a_alt = d.get("achievements", {})
+	if typeof(a_alt) == TYPE_DICTIONARY:
+		host.ach = a_alt
+	var s_alt = d.get("ach_stats", {})
+	if typeof(s_alt) == TYPE_DICTIONARY:
+		for k in (s_alt as Dictionary).keys():
+			host.ach_stats[k] = int(s_alt[k])
+	host.bildschirm_effekte = bool(d.get("bildschirm_effekte", true))
+	if ver < 6:
+		print("[PROFILE][MIGR] von=v%d nach=v6 achievements=%d ok=true" % [ver, (host.ach as Dictionary).size()])
+	var uc = d.get("unlocked_colors", [0, 1])
+	if typeof(uc) == TYPE_ARRAY:
+		host.unlocked_colors = uc
+	var um = d.get("unlocked_maps", ["earth"])
+	if typeof(um) == TYPE_ARRAY:
+		host.unlocked_maps = um
+	host.active_map = str(d.get("active_map", "earth"))
+	# Migration alter Profile ("meadow" -> "earth")
+	for i in range(host.unlocked_maps.size()):
+		if str(host.unlocked_maps[i]) == "meadow" or str(host.unlocked_maps[i]) == "desert" or str(host.unlocked_maps[i]) == "ice" or str(host.unlocked_maps[i]) == "lava":
+			host.unlocked_maps[i] = "earth"
+	if host.active_map == "meadow" or not host.is_map_unlocked(host.active_map):
+		host.active_map = "earth"
+	if not host.unlocked_maps.has("earth"):
+		host.unlocked_maps.append("earth")
+	host.best_run_xp = int(d.get("best_run_xp", 0))
+	# v1.42 (P9.6): Rueckfall auf die REISE-Map statt auf das alte Biom "meadow"
+	if not host.is_map_unlocked(host.active_map):
+		host.active_map = "earth"
+	# v1.48 (A1): Boosts aus alten Profilen verwerfen (kein Dialog, kein Absturz)
+	var bs_alt = d.get("boosts", {})
+	if typeof(bs_alt) == TYPE_DICTIONARY and bs_alt.size() > 0:
+		print("[SHOP][MIGR] boosts verworfen eintraege=%d grund=funktion_entfernt_v148" % bs_alt.size())
+	var asea = d.get("active_season", {})
+	if typeof(asea) == TYPE_DICTIONARY:
+		host.active_season = asea
+	host.difficulty = int(d.get("difficulty", 1))
+	# v1.42 (P4.1): Musiklautstaerke
+	host.music_volume = clampi(int(d.get("music_volume", 80)), 0, 100)
+	SoundManager.set_music_volume(host.music_volume)
+	host.biome_flash_on = bool(d.get("biome_flash", true))
+	host.aim_assist = int(d.get("aim_assist", 1))
+	host.tip_shown = bool(d.get("tip_shown", false))
+	var sunl = d.get("season_unlocks", {})
+	if typeof(sunl) == TYPE_DICTIONARY:
+		host.season_unlocks = sunl
+	var smode = d.get("season_mode", {})
+	if typeof(smode) == TYPE_DICTIONARY:
+		host.season_mode = smode
+	host.lang = str(d.get("lang", "de"))
+	# v1.81 (E2): Bestenlisten-Server (Default leer -> lokaler Modus).
+	# Alte Profile ohne diese Schluessel laden normal - kein Migrations-
+	# Bedarf, PROFILE_VERSION bleibt 7.
+	ProfileModule.lb_server_url = str(d.get("lb_server_url", ""))
+	ProfileModule.lb_url_gesetzt = bool(d.get("lb_url_gesetzt", false))
+	# v1.71 (D1): pendent Level-Ups (auf der Startseite abzuholen)
+	host.pending_levelups = maxi(0, int(d.get("pending_levelups", 0)))
+	if host.pending_levelups > 0:
+		print("[PROFILE][LOAD] pending_levelups=%d (abholen möglich)" % host.pending_levelups)
+	# v1.44 (C1): Aufgaben-Zustand
+	var ch = d.get("challenges", {})
+	if typeof(ch) == TYPE_DICTIONARY:
+		host.challenges = ch
+		print("[PROFILE][CHAL] geladen aufgaben=%d" % ch.size())
 	# v1.41 (S5): jetzt sind alle Felder gelesen - die stabilen IDs (Namen)
 	# sind die Wahrheit und werden auf die neuen Indizes aufgeloest.
 	# v1.42 (P12.1): VORHER die rohen Zahlen begrenzen - alte Profile koennen
@@ -216,31 +228,51 @@ func _clamp_choice_indices() -> void:
 
 
 func _save_profile() -> void:
-	var f := FileAccess.open("user://profile.save", FileAccess.WRITE)
-	if f:
-		f.store_var({ "version": PROFILE_VERSION,
-			# v1.81 (E2): Bestenlisten-Server - eigene Felder, damit alte
-			# Spielstaende (ohne diese Schluessel) unveraendert weiterlaufen.
-			"lb_server_url": ProfileModule.lb_server_url,
-			"lb_url_gesetzt": ProfileModule.lb_url_gesetzt,
-			"p_xp": host.p_xp, "p_level": host.p_level,
-			"p_rig_id": str(host.get_meta("p_rig_id", _rig_id(int(host.p_rig)))),
-			"p_hat_id": str(host.get_meta("p_hat_id", _hat_id(int(host.p_hat)))),
-			"unlocked_rig_ids": _ids_for(host.unlocked_rigs, TextureManager.RIG_NAMES),
-			"unlocked_hat_ids": _ids_for(host.unlocked_hats, TextureManager.HAT_NAMES),
-			"name": host.p_name, "color": host.p_color, "hat": host.p_hat, "unlocked": host.unlocked_hats, "muted": SoundManager.muted,
-			"unlocked_rigs": host.unlocked_rigs, "p_rig": host.p_rig,
-			"gold": host.gold, "xp_total": host.xp_total, "unlocked_colors": host.unlocked_colors,
-			"unlocked_maps": host.unlocked_maps, "active_map": host.active_map,
-			"best_run_xp": host.best_run_xp, "active_season": host.active_season, "season_unlocks": host.season_unlocks,
-			"season_mode": host.season_mode, "lang": host.lang,
-			"difficulty": host.difficulty, "aim_assist": host.aim_assist, "tip_shown": host.tip_shown,
-			"music_volume": host.music_volume, "biome_flash": host.biome_flash_on,
-			"challenges": host.challenges,
-			"achievements": host.ach, "ach_stats": host.ach_stats,
-			"bildschirm_effekte": host.bildschirm_effekte,
-			"pending_levelups": host.pending_levelups })
-		f.close()
+	var data := { "version": PROFILE_VERSION,
+		# v1.81 (E2): Bestenlisten-Server - eigene Felder, damit alte
+		# Spielstaende (ohne diese Schluessel) unveraendert weiterlaufen.
+		"lb_server_url": ProfileModule.lb_server_url,
+		"lb_url_gesetzt": ProfileModule.lb_url_gesetzt,
+		"p_xp": host.p_xp, "p_level": host.p_level,
+		"p_rig_id": str(host.get_meta("p_rig_id", _rig_id(int(host.p_rig)))),
+		"p_hat_id": str(host.get_meta("p_hat_id", _hat_id(int(host.p_hat)))),
+		"unlocked_rig_ids": _ids_for(host.unlocked_rigs, TextureManager.RIG_NAMES),
+		"unlocked_hat_ids": _ids_for(host.unlocked_hats, TextureManager.HAT_NAMES),
+		"name": host.p_name, "color": host.p_color, "hat": host.p_hat, "unlocked": host.unlocked_hats, "muted": SoundManager.muted,
+		"unlocked_rigs": host.unlocked_rigs, "p_rig": host.p_rig,
+		"gold": host.gold, "xp_total": host.xp_total, "unlocked_colors": host.unlocked_colors,
+		"unlocked_maps": host.unlocked_maps, "active_map": host.active_map,
+		"best_run_xp": host.best_run_xp, "active_season": host.active_season, "season_unlocks": host.season_unlocks,
+		"season_mode": host.season_mode, "lang": host.lang,
+		"difficulty": host.difficulty, "aim_assist": host.aim_assist, "tip_shown": host.tip_shown,
+		"music_volume": host.music_volume, "biome_flash": host.biome_flash_on,
+		"challenges": host.challenges,
+		"achievements": host.ach, "ach_stats": host.ach_stats,
+		"bildschirm_effekte": host.bildschirm_effekte,
+		"pending_levelups": host.pending_levelups }
+	var pending := PROFILE_PATH + ".tmp"
+	var file := FileAccess.open(pending, FileAccess.WRITE)
+	if file == null:
+		push_warning("[PROFILE][SAVE] Temporärdatei konnte nicht geöffnet werden.")
+		return
+	var written := file.store_var(data)
+	file.flush()
+	var write_error := file.get_error()
+	file.close()
+	if not written or write_error != OK or _read_profile(pending) == null:
+		push_warning("[PROFILE][SAVE] Temporärdatei konnte nicht gespeichert werden.")
+		return
+	if _read_profile(PROFILE_PATH) != null:
+		var backup_pending := PROFILE_BACKUP + ".tmp"
+		var backup_error := DirAccess.copy_absolute(PROFILE_PATH, backup_pending)
+		if backup_error == OK:
+			backup_error = DirAccess.rename_absolute(backup_pending, PROFILE_BACKUP)
+		if backup_error != OK:
+			push_warning("[PROFILE][SAVE] Sicherung konnte nicht ersetzt werden: " + error_string(backup_error))
+			return
+	var replace_error := DirAccess.rename_absolute(pending, PROFILE_PATH)
+	if replace_error != OK:
+		push_warning("[PROFILE][SAVE] Profil konnte nicht ersetzt werden: " + error_string(replace_error))
 
 
 func save_lang() -> void:

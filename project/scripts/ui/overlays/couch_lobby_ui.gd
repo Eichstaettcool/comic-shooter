@@ -52,6 +52,7 @@ func zeigen(ist_bildschirm: bool) -> void:
 
 
 func verstecken() -> void:
+    _trenne_lobby_signale()
     _overlay_freigeben()
     print("[COUCHUI][VERSTECKEN] overlay=weg")
 
@@ -61,6 +62,7 @@ func verstecken() -> void:
 func _verdrahte_overlay() -> void:
     if _overlay == null or not is_instance_valid(_overlay):
         return
+    _overlay.connect("verlassen", Callable(gm, "leave_lobby"))
     if _ist_bildschirm:
         _overlay_verbinden("start_gewuenscht", "_on_start_gewuenscht")
     else:

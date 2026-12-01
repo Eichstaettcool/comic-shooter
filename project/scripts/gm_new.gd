@@ -92,7 +92,7 @@ func start_game():
 	ui_manager.update_score(score)
 
 func _place_chests():
-	var positions = map_generator.get_random_walkable_positions(NUM_CHESTS, margin=5)
+	var positions = map_generator.get_random_walkable_positions(NUM_CHESTS, 5)
 	for pos in positions:
 		var chest = chest_scene.instantiate()
 		chest.position = pos

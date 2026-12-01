@@ -161,6 +161,8 @@ func anzahl_peers() -> int:
 
 
 func shutdown() -> void:
+	for peer in _by_id.values():
+		peer.peer_disconnect_now()
 	enet.destroy()
 	events.clear()
 	_by_key.clear()

@@ -314,7 +314,7 @@ var game_mode: int = 0            # 0 = Endlos, 1 = Wellen (alt), 2 = Runden (v1
 
 var rounds_mode = null            # RoundsMode-Modul (game_mode == 2)
 
-var round_difficulty: String = "normal"   # W6.8: leicht | normal | hart
+var round_difficulty: String = "normal"
 
 var wave: int = 0
 
@@ -648,9 +648,9 @@ var season_mode: Dictionary = {}        # planet_id -> "fixed" | "cycle"
 const SlotMachine = preload("res://scripts/slot_machine.gd")
 
 # B5: einzige Versionsquelle fuer Menue, Log und Export-Preset
-const APP_VERSION := "1.88"
+const APP_VERSION := "1.99"
 
-const APP_BUILD := 88
+const APP_BUILD := 99
 
 # v1.43 (S6.5): Laufzeit-Messung fuers Geraet
 var _perf_lauf_s: float = 0.0

@@ -19,7 +19,7 @@ extends Node2D
 
 func _load_role() -> void: pass
 func set_role(bildschirm: bool) -> void: pass
-func _mp_starten(als_server: bool) -> void: pass
+func _mp_starten(als_server: bool, port: int) -> int: return FAILED
 func _on_mp_shop_geaendert(slot: int, daten: Dictionary) -> void: pass
 func _on_mp_snapshot(snap: Dictionary) -> void: pass
 func _kern_neustart(grund: String) -> void: pass
@@ -261,7 +261,7 @@ func player_centroid() -> Vector2: return Vector2.ZERO
 func _slot_texture_profile(slot: int) -> Dictionary: return {}
 func _on_lan_run_start() -> void: pass
 func start_lan_host(wanted_players: int = 2) -> void: pass
-func start_lan_join(ip: String) -> void: pass
+func start_lan_join(ip: String, port: int = 0) -> void: pass
 func leave_lobby() -> void: pass
 func _build_slot_profiles() -> void: pass
 func _on_lobby_changed() -> void: pass

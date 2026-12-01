@@ -64,13 +64,13 @@ func _physics_process(delta: float) -> void:
 	if input_dir == Vector2.ZERO:
 		# Keyboard-Fallback für Desktop-Tests
 		input_dir = Vector2.ZERO
-		if Input.is_key_pressed(Key.W) or Input.is_key_pressed(Key.Up):
+		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
 			input_dir.y -= 1
-		if Input.is_key_pressed(Key.S) or Input.is_key_pressed(Key.Down):
+		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
 			input_dir.y += 1
-		if Input.is_key_pressed(Key.A) or Input.is_key_pressed(Key.Left):
+		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
 			input_dir.x -= 1
-		if Input.is_key_pressed(Key.D) or Input.is_key_pressed(Key.Right):
+		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
 			input_dir.x += 1
 
 	# Bewegung
@@ -89,7 +89,7 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 
 	# Schießen (Touch-Button oder Space-Taste)
-	var shoot_input = shoot_requested or Input.is_key_pressed(Key.Space)
+	var shoot_input = shoot_requested or Input.is_key_pressed(KEY_SPACE)
 	if shoot_input and can_shoot:
 		_shoot()
 	shoot_requested = false

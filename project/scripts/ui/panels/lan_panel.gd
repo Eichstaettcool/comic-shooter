@@ -11,14 +11,7 @@ func _open_lan_panel() -> void:
 	if host.lan_panel == null:
 		_build_lan_panel()
 	host.lan_panel.visible = true
-	if host.lan_status:
-		host.lan_status.text = "Suche im WLAN ..."
-	# v1.88 (P2): UDP-Lauscher starten, damit die Bildschirme ohne IP-Tippen
-	# in der Liste auftauchen. Der alte TCP-Scan laeuft nur als Notnagel.
-	NetManager.disco_start()
-	if not NetManager.mp_modus:
-		NetManager.start_scan()
-	_refresh_lan_list()
+	_on_lan_scan_pressed()
 
 func _build_lan_panel() -> void:
 	host.lan_panel = ColorRect.new()
@@ -159,13 +152,16 @@ Laeuft das Spiel auf dem Bildschirm und sind beide im selben WLAN?"
 		var d = quellen[ip]
 		var txt: String = ""
 		if d is Dictionary and (d as Dictionary).has("name"):
-			txt = "%s  -  Port %d  -  %d Plaetze frei" % [str(d.get("name", "?")),
+			txt = "%s (%s)  -  Port %d  -  %d Plaetze frei" % [str(d.get("name", "?")), str(d["ip"]),
 				int(d.get("port", 0)), maxi(0, int(d.get("max", 4)) - int(d.get("sitze", 0)))]
 		else:
 			txt = "%s  -  %s" % [str(d), str(ip)]
 		var b = host._make_pixel_button(txt, Color(0.22, 0.52, 0.42), 28)
 		b.custom_minimum_size = Vector2(740, 92)
-		b.pressed.connect(_on_lan_join_manual.bind(str(ip)))
+		if d is Dictionary:
+			b.pressed.connect(_on_lan_join_manual.bind(str(d["ip"]), int(d["port"])))
+		else:
+			b.pressed.connect(_on_lan_join_manual.bind(str(ip)))
 		host.lan_list.add_child(b)
 	print("[DISCO][UI] eintraege=%d" % quellen.size())
 
@@ -188,20 +184,18 @@ func _refresh_lan_count_ui() -> void:
 		b.modulate = Color(1.45, 1.45, 1.35) if n == host.lan_player_count else Color(0.72, 0.74, 0.80)
 
 func _on_lan_scan_pressed() -> void:
-	# v1.88 (P2): Die Anzeige kommt per UDP-Broadcast vom Bildschirm.
-	if NetManager.mp_ref == null:
-		var err: String = NetManager.start_scan()
-		host.lan_status.text = err if err != "" else "Suche im WLAN ..."
-	else:
-		host.lan_status.text = "Suche im WLAN ..."
+	if NetManager.mp_ref != null:
+		return
+	var err := NetManager.start_scan() if OS.get_environment("COMIC_NET") == "alt" else NetManager.disco_start()
+	host.lan_status.text = err if err != "" else "Suche im WLAN ..."
 	_refresh_lan_list()
 
-func _on_lan_join_manual(ip: String = "") -> void:
+func _on_lan_join_manual(ip: String = "", port: int = 0) -> void:
 	var addr := ip
 	if addr == "" and host.lan_ip_edit != null:
 		addr = host.lan_ip_edit.text
 	if host.game_manager:
-		host.game_manager.start_lan_join(addr)
+		host.game_manager.start_lan_join(addr, port)
 		return
 	var err: String = NetManager.join_game(addr)
 	host.lan_status.text = err if err != "" else ("Verbinde mit %s ..." % addr.strip_edges())

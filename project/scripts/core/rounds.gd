@@ -15,7 +15,7 @@ const MAX_MONSTER := 52          # W5.2: harte Obergrenze je Runde (Performance)
 const MAX_MONSTER_LEICHT := 34
 const ROUND_COUNT := 30
 
-const DIFFICULTY_STUFEN := ["leicht", "normal", "schwer", "hart"]
+const DIFFICULTY_STUFEN := Balance.STUFEN
 
 # v1.56 (Spec A2): Adapter auf Balance (core/balance.gd) - KEINE eigene
 # Balancetabelle mehr. Schluessel bleiben, damit HUD/Shop/Netzwerk laufen:
@@ -26,11 +26,8 @@ static var DIFFICULTY: Dictionary = _build_difficulty()
 
 static func _build_difficulty() -> Dictionary:
 	var out: Dictionary = {}
-	# RUNDEN kennt nur drei Stufen: leicht | normal | hart
-	var map: Dictionary = { "leicht": "leicht", "normal": "normal", "schwer": "schwer", "hart": "schwer" }
 	for k in DIFFICULTY_STUFEN:
-		var bst: String = str(map[k])
-		var d: Dictionary = Balance.data(bst)
+		var d: Dictionary = Balance.data(k)
 		out[k] = {
 			"name": str(k).to_upper(),
 			"herzen": int(d["hearts"]),
@@ -39,6 +36,7 @@ static func _build_difficulty() -> Dictionary:
 			"muenz": float(d["coins"]),
 			"anzahl": float(d["runden_anzahl"]),
 		}
+	out["hart"] = out["schwer"]
 	return out
 
 const THEMES := {

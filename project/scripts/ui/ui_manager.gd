@@ -83,7 +83,6 @@ var lan_panel: ColorRect = null
 var lan_status: Label = null
 var lan_list: VBoxContainer = null
 var lan_ip_edit: LineEdit = null
-var lan_refresh_t: float = 0.0
 
 var mode_btn = null
 var diff_btn: Button = null      # v1.40: Schwierigkeitsgrad im Menue
@@ -447,12 +446,6 @@ func _process(delta: float) -> void:
 		return
 	# Runde 45: Ladebildschirm-Logik
 	_update_load_screen(delta)
-	# Hostliste regelmaessig aktualisieren, solange das Fenster offen ist
-	if lan_panel != null and lan_panel.visible:
-		lan_refresh_t += delta
-		if lan_refresh_t >= 0.7:
-			lan_refresh_t = 0.0
-			_refresh_lan_list()
 	# FPS-/Debug-Anzeige
 	if fps_label != null and fps_label.visible:
 		_fps_timer += delta

@@ -413,8 +413,8 @@ func _on_difficulty_pressed() -> void:
 	if host.game_manager == null:
 		return
 	if int(host.game_manager.game_mode) == 2:
-		var order: Array = ["leicht", "normal", "hart"]
-		var i: int = order.find(str(host.game_manager.round_difficulty))
+		var order: Array = Rounds.DIFFICULTY_STUFEN
+		var i: int = order.find("schwer" if host.game_manager.round_difficulty == "hart" else str(host.game_manager.round_difficulty))
 		if i < 0:
 			i = 1
 		host.game_manager.call("set_round_difficulty", str(order[(i + 1) % order.size()]))

@@ -281,7 +281,7 @@ func _process(delta: float) -> void:
 	# v1.88 (B188-1): Host-Lobby haemmert die Run-Texturen in Haeppchen vor
 	# (ein Schritt pro Frame). Waehrend des Wartens auf Handys und im Menü ist
 	# das unbezahlbar; spaetestens beim Runstart greift der synchrone Finalis.
-	if NetManager.mp_modus and not TextureManager.run_fertig():
+	if mp_aktiv() and NetManager.mp_ref.call("ist_server") and not TextureManager.run_fertig():
 		if current_state == GameState.MENU or current_state == GameState.LOBBY:
 			TextureManager.run_next()
 	# v1.88 (P8): Kamera an Karte und Seitenverhältnis binden.

@@ -40,7 +40,7 @@ const MODI := ["ENDLOS", "RUNDEN"]
 # Grad-Achse. Der Runden-Modus kennt nur leicht|normal|schwer|hart (rounds.gd:18),
 # deshalb heisst der oberste Grad dort HART statt HARDCORE.
 const STUFEN_ENDLOS := ["LEICHT", "NORMAL", "SCHWER", "HARDCORE"]
-const STUFEN_RUNDEN := ["LEICHT", "NORMAL", "SCHWER", "HART"]
+const STUFEN_RUNDEN := ["LEICHT", "NORMAL", "SCHWER", "HARDCORE", "HART"]
 
 const ZEILEN_MAX: int = 100
 const KNOOPF_H: int = 64
@@ -233,9 +233,7 @@ func _on_modus_gewaehlt(wert: String) -> void:
 	if wert == _modus:
 		return
 	_modus = wert
-	if _modus == "RUNDEN" and _stufe == "HARDCORE":
-		_stufe = "HART"
-	elif _modus != "RUNDEN" and _stufe == "HART":
+	if _modus != "RUNDEN" and _stufe == "HART":
 		_stufe = "SCHWER"
 	_baue_gradreihe_neu()
 	print("[LB][UI] filter_modus=%s filter_stufe=%s zustand=wechsel" % [_modus, _stufe])

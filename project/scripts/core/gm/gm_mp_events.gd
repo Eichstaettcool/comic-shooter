@@ -36,52 +36,41 @@ func set_role(bildschirm: bool) -> void:
 	if ui_manager != null and ui_manager.has_method("set_bildschirm_modus"):
 		ui_manager.call("set_bildschirm_modus", bildschirm)
 
-# v1.83: neuen Kern auf Wunsch einschalten (COMIC_MP=1). Standard bleibt der alte
-# Pfad, bis Monster, Shop und Ereignisse umgezogen sind (A5 offen).
-func _mp_starten(als_server: bool) -> void:
+func _mp_starten(als_server: bool, port: int) -> int:
 	if NetManager.mp_ref != null:
-		return
+		return ERR_ALREADY_IN_USE
 	var skript = load("res://scripts/net/mp/mp_net.gd")
 	if skript == null:
-		print("[MP][FEHLER] Kern nicht ladbar")
-		return
+		return ERR_CANT_OPEN
 	var mp: Node = skript.new()
 	mp.set("gm", self)
+	mp.set("gegner_texturen", false)
 	add_child(mp)
 	var koll = load("res://scripts/net/mp/map_kollision.gd")
 	var karte_ok: bool = map_generator != null
 	mp.call("setze_waende", koll.aus_karte(map_generator) if karte_ok else [])
-	NetManager.mp_ref = mp
-	NetManager.mp_modus = true
-	# v1.86/v1.88: Der Kern bringt sein eigenes ENet mit, damit Godots
-	# MultiplayerAPI aber "aktiv" ist (sonst wirft jeder Kern-Paketaufruf
-	# "The multiplayer instance isn't currently active" und der Client wird
-	# abgeworfen), muss VOR dem Start ein Peer gesetzt sein.
-	# Der Kern liest seine Pakete selbst (Low-Level). Damit Godot bei jedem
-	# put_packet/poll nicht "The multiplayer instance isn't currently active"
-	# wirft, liegt ein Offline-Peer in der MultiplayerAPI.
 	if multiplayer.multiplayer_peer == null:
 		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
-		print("[MP][RUN] rpc_offline_peer=true alte_rpcs=stumm")
-	# v1.86: Der Kern bringt sein eigenes ENet mit. Die 67 alten rpc()-Pfade
-	# (v1.61-Co-op) wuerden ohne Multiplayer-Instanz Fehler spammen und den
-	# Client-Frame so blockieren, dass ENet ihn abwirft. Ein Offline-Peer macht
-	# multiplayer "aktiv" - die alten RPCs laufen damit lokal ins Leere.
-	# v1.86: derselbe Port wie im LAN-Dialog (7777), nicht der Test-Port 7791.
-	var port: int = int(NetManager.ENET_PORT)
+	var err: int
 	if als_server:
-		var err: int = int(mp.call("starte_server", port, 5))
+		err = mp.call("starte_server", port, 5)
+	else:
+		err = mp.call("starte_client", kern_server_ip, port)
+	if err != OK:
+		mp.queue_free()
+		return err
+	NetManager.mp_ref = mp
+	NetManager.mp_modus = true
+	if als_server:
 		# Bei Bildschirm-Rolle gibt es keinen lokalen Spieler - dann auch keinen Sitz 1.
 		if not role_bildschirm:
 			var start_pos: Vector2 = player.global_position if player != null and is_instance_valid(player) else Vector2(1920, 1280)
 			mp.call("spieler_anlegen", 1, p_name, start_pos)
 		print("[MP][RUN] rolle=server port=%d spieler=%d bildschirm=%s" % [port, mp.get("spieler").size(), str(role_bildschirm)])
 	else:
-		var ip: String = kern_server_ip if kern_server_ip != "" else "127.0.0.1"
-		var err2: int = int(mp.call("starte_client", ip, port))
-		print("[MP][RUN] rolle=client ip=%s port=%d start=%d" % [ip, port, err2])
+		mp.connect("sitz_bestaetigt", Callable(self, "_on_mp_welcome"))
+		mp.connect("verbindung_verloren", Callable(self, "_on_mp_fehler").bind(mp), CONNECT_DEFERRED)
 	print("[MP][RUN] modus=neu kern=%s" % ("server" if als_server else "client"))
-	# (in dieser Fassung nicht mehr hier - siehe VOR dem Start)
 	mp.connect("spieler_verbunden", Callable(self, "_on_mp_spieler_verbunden"))
 	mp.connect("profil_empfangen", Callable(self, "_on_mp_profil"))
 	mp.connect("ereignis_angekommen", Callable(self, "_on_mp_ereignis"))
@@ -89,22 +78,24 @@ func _mp_starten(als_server: bool) -> void:
 	mp.connect("shop_geaendert", Callable(self, "_on_mp_shop_geaendert"))
 	# v1.85 (C3): abgehende Handys gelten im Runden-Shop als fertig.
 	mp.connect("spieler_getrennt", Callable(self, "_on_mp_spieler_getrennt"))
-	# v1.86: Client startet seinen Run, sobald der erste Snapshot da ist.
 	mp.connect("snapshot_angekommen", Callable(self, "_on_mp_snapshot"))
+	return OK
 
 func _on_mp_shop_geaendert(slot: int, daten: Dictionary) -> void:
 	mp_shop_empfangen(slot, daten)
 
-func _on_mp_snapshot(snap: Dictionary) -> void:
-	# v1.86 (Couch): Das Handy spielt NICHT die Welt. Es zeigt HUD + Touch und
-	# bekommt alles Weitere ueber den Snapshot. Der Client-Run startet, sobald der
-	# Bildschirm laeuft (erster Snapshot).
-	if current_state == GameState.PLAYING:
-		return
+func _on_mp_snapshot(_snap: Dictionary) -> void:
+	# Auch die wartende Lobby sendet Snapshots. Die Hostphase gilt ebenso beim Spaeteinstieg.
 	if not mp_aktiv() or not bool(NetManager.mp_ref.call("ist_client")):
 		return
-	if current_state != GameState.LOBBY and current_state != GameState.MENU:
+	if current_state != GameState.LOBBY or int(NetManager.mp_ref.mein_slot) <= 0:
 		return
+	if not NetManager.mp_ref.zustand.get("phase", "") in ["fight", "shop"]:
+		return
+	print("[MP][CLIENT] host_build=%s" % str(NetManager.mp_ref.zustand.get("build", "?")))
+	ui_manager.hide_lobby()
+	if couch_ui != null:
+		couch_ui.call("verstecken")
 	_start_couch_client()
 
 func _kern_neustart(grund: String) -> void:

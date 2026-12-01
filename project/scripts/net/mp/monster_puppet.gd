@@ -25,8 +25,11 @@ func _daten(t: int) -> Dictionary:
 	return {"texture_key": FALLBACK_TEX, "health": FALLBACK_HP}
 
 
-func aufbau(t: int) -> void:
+func aufbau(t: int, mit_textur: bool = true) -> void:
 	typ = t
+	if not mit_textur:
+		hide()
+		return
 	var d: Dictionary = _daten(t)
 	var key: String = String(d.get("texture_key", FALLBACK_TEX))
 	max_hp = maxi(1, int(d.get("health", FALLBACK_HP)))

@@ -113,14 +113,10 @@ func is_color_unlocked(i: int) -> bool:
 func gold_diff_name() -> String:
 	# v1.62 (B3): Welche Stufe zahlt fuer das Account-Gold?
 	if game_mode == 2:
-		# RUNDEN kennt leicht|normal|hart - hart ist die schwerste Stufe.
-		match round_difficulty:
-			"leicht":
-				return "leicht"
-			"hart":
-				return "hardcore"
-			_:
-				return "normal"
+		# Ältere Runden und Challenges verwenden weiterhin den Schlüssel hart.
+		if round_difficulty == "hart":
+			return "hardcore"
+		return round_difficulty
 	var i: int = clampi(difficulty, 0, Balance.STUFEN.size() - 1)
 	return str(Balance.STUFEN[i])
 

@@ -24,48 +24,52 @@ var discovered: Dictionary = {}     # ip -> Anzeigename (alter TCP-Scan)
 const DISCO_PORT: int = 7778
 var anzeigen: Dictionary = {}        # ip -> {name, port, sitze, max, t}
 var _disco_udp: PacketPeerUDP = null
-var _disco_laeuft: bool = false
 
 
-func disco_start() -> void:
+
+func disco_start() -> String:
+	set_process(true)
 	if _disco_udp != null:
-		return
+		return ""
 	_disco_udp = PacketPeerUDP.new()
 	var err: int = _disco_udp.bind(DISCO_PORT)
 	if err != OK:
 		print("[DISCO][FEHLER] bind port=%d err=%d grund=evtl_belegt" % [DISCO_PORT, err])
 		_disco_udp = null
-		return
-	_disco_laeuft = true
+		return "WLAN-Suche auf Port %d fehlgeschlagen (%s)." % [DISCO_PORT, error_string(err)]
 	print("[DISCO][LAUSCH] port=%d aktiv=true" % DISCO_PORT)
+	return ""
 
 
 func disco_poll() -> void:
 	if _disco_udp == null:
 		return
-	var neu: int = 0
+	var geaendert := false
 	while _disco_udp.get_available_packet_count() > 0:
 		var pkt: PackedByteArray = _disco_udp.get_packet()
 		var ip_paket: String = _disco_udp.get_packet_ip()
 		var j = JSON.parse_string(pkt.get_string_from_utf8())
 		if not (j is Dictionary):
 			continue
-		# v1.88: Die mitgeschickte Adresse hat Vorrang vor der Quell-IP des Pakets.
-		var ip: String = str(j.get("ip", ""))
-		if ip == "" or ip == "0.0.0.0" or ip == "*":
-			ip = ip_paket
-		anzeigen[ip] = {"name": str(j.get("n", "?")), "port": int(j.get("p", 0)),
-			"sitze": int(j.get("s", 0)), "max": int(j.get("max", 4)),
-			"t": Time.get_ticks_msec() / 1000.0}
-		neu += 1
+		var port := int(j.get("p", 0))
+		if port < 1 or port > 65535 or not j.has("n"):
+			continue
+		var key := "%s:%d" % [ip_paket, port]
+		var eintrag := {"ip": ip_paket, "name": str(j["n"]), "port": port,
+			"sitze": int(j.get("s", 0)), "max": int(j.get("max", 4))}
+		var alt: Dictionary = anzeigen.get(key, {})
+		alt.erase("t")
+		geaendert = geaendert or alt != eintrag
+		eintrag["t"] = Time.get_ticks_msec() / 1000.0
+		anzeigen[key] = eintrag
 	if anzeigen.is_empty():
 		return
 	var jetzt: float = Time.get_ticks_msec() / 1000.0
 	for k in anzeigen.keys():
 		if jetzt - float((anzeigen[k] as Dictionary).get("t", 0.0)) > 6.0:
 			anzeigen.erase(k)
-	if neu > 0:
-		print("[DISCO][LISTE] eintraege=%d erster=%s" % [anzeigen.size(), str(anzeigen.keys()[0])])
+			geaendert = true
+	if geaendert:
 		hosts_changed.emit()
 var status_text: String = ""
 
@@ -186,6 +190,10 @@ func start_scan() -> String:
 	return ""
 
 func stop_scan() -> void:
+	if _disco_udp != null:
+		_disco_udp.close()
+		_disco_udp = null
+	anzeigen.clear()
 	if _listener != null:
 		_listener.close()
 		_listener = null
@@ -207,6 +215,11 @@ func join_game(ip: String) -> String:
 	return ""
 
 func leave() -> void:
+	if is_instance_valid(mp_ref):
+		mp_ref.call("stoppe")
+		mp_ref.queue_free()
+	mp_ref = null
+	mp_modus = false
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	active = false
 	is_host = false

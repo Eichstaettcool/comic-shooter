@@ -2163,20 +2163,6 @@ func _balbot() -> void:
 
 
 
-func _runden_stufe(stufe: String) -> String:
-
-	match stufe:
-
-		"schwer": return "hart"
-
-		"hardcore": return "hart"
-
-	return stufe
-
-
-
-
-
 func _bot_run(modus: String, stufe: String, profil: String, lauf: int, max_min: float) -> void:
 
 	var par: Dictionary = _bot_params(profil)
@@ -2201,7 +2187,7 @@ func _bot_run(modus: String, stufe: String, profil: String, lauf: int, max_min: 
 
 		"runden":
 
-			gm.call("set_round_difficulty", _runden_stufe(stufe))
+			gm.call("set_round_difficulty", stufe)
 
 			gm.call("set_game_mode", 2)
 

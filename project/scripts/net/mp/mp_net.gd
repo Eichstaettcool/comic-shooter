@@ -22,6 +22,11 @@ signal shop_geaendert(slot: int, daten: Dictionary)   # v1.84 (S2): Shop-Stand j
 # v1.93: Lobby-Paket (P_LOBBY). von_slot = Absender-Slot (Server) bzw. eigener Slot (Client).
 signal lobby_paket(von_slot: int, untertyp: int, daten: Dictionary)
 
+signal sitz_bestaetigt(slot: int)
+signal verbindung_verloren(grund: String)
+
+const HANDSHAKE_TIMEOUT := 15.0
+
 enum Rolle { AUS, SERVER, CLIENT }
 
 const SLOT_WARM_SEK: float = 20.0
@@ -94,6 +99,7 @@ var _letzte_ziel: Dictionary = {}    # slot -> letzte Zielrichtung (aim)
 var _feuer_log: int = 0
 var _monster_ids: Dictionary = {}    # Instanz-ID -> Net-ID (128+)
 var _naechste_monster_id: int = 128
+var gegner_texturen := true
 var _puppen: Dictionary = {}         # Client: Net-ID -> Anzeige-Knoten
 var _puppen_neu: int = 0
 var _puppen_weg: int = 0
@@ -145,8 +151,6 @@ func starte_server(port: int = 7791, max_verbindungen: int = 4) -> int:
 	# v1.93: explizite Bind-IP per Env (Tests/mehrdeutige Adapter wie VPN/Hotspot).
 	var _bip: String = str(OS.get_environment("COMIC_BIND_IP"))
 	if _bip == "":
-		_bip = str(NetManager.get_local_ip())
-	if _bip == "" or _bip == "127.0.0.1":
 		_bip = "*"
 	var err: int = tr.start_server(port, max_verbindungen, _bip)
 	print("[MP][START] bind_ip=%s" % _bip)
@@ -176,7 +180,6 @@ func starte_client(ip: String, port: int = 7791) -> int:
 	rolle = Rolle.CLIENT
 	mein_slot = 0
 	port_num = port
-	NetManager.disco_start()
 	laeuft = true
 	_verbinde_seit = Time.get_ticks_msec() / 1000.0
 	_begruesst = false
@@ -191,6 +194,10 @@ func stoppe() -> void:
 			print("[MP][STOPPE] verbunden=%s" % str(tr.status_verbunden()))
 			print_stack()
 		tr.shutdown()
+	for puppe in _puppen.values():
+		if is_instance_valid(puppe):
+			puppe.queue_free()
+	_puppen.clear()
 	tr = null
 	rolle = Rolle.AUS
 	laeuft = false
@@ -323,6 +330,11 @@ func _physics_process(delta: float) -> void:
 	# B188-1: Die Kapsel holt Events (join/leave/paket) aus ENetConnection.
 	tr.pump()
 	_events_verarbeiten()
+	if not laeuft:
+		return
+	if rolle == Rolle.CLIENT and not _synchron and Time.get_ticks_msec() / 1000.0 - _verbinde_seit >= HANDSHAKE_TIMEOUT:
+		_client_fehler("Keine Antwort vom Host. IP, Port und WLAN prüfen.")
+		return
 	anzeige.pflegen(0.0 if delta <= 0.0 else delta)
 	if rolle == Rolle.CLIENT and not _begruesst and tr.status_verbunden():
 		_begruesst = true
@@ -332,7 +344,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _events_verarbeiten() -> void:
-	while not tr.events.is_empty():
+	while laeuft and not tr.events.is_empty():
 		var ev: Array = tr.events.pop_front()
 		if ev.is_empty():
 			continue
@@ -341,10 +353,10 @@ func _events_verarbeiten() -> void:
 				MPTransport.E_JOIN:
 					_on_peer_connected(int(ev[1]))
 				MPTransport.E_LEAVE:
-					if int(ev[1]) > 0:
+					if rolle == Rolle.CLIENT:
+						_client_fehler("Verbindung zum Host getrennt.")
+					elif int(ev[1]) > 0:
 						_on_peer_disconnected(int(ev[1]))
-					elif rolle == Rolle.CLIENT:
-						print("[MP][CLIENT] verbindung_getrennt grund=service")
 				_:
 					pass
 		elif ev.size() == 2 and ev[0] is int:
@@ -567,7 +579,8 @@ func _server_tick() -> void:
 func _zustand_felder() -> Dictionary:
 	# A4: alles, was Zustand ist, gehoert hierher - nicht in eine eigene Nachricht.
 	var f: Dictionary = {"welle": 0, "gold": 0, "pause": 0, "shop": 0, "boss": 0, "sp": {},
-		"phase": "fight", "leben": 0}
+		"phase": "fight", "leben": 0,
+		"build": str(ProjectSettings.get_setting("application/config/version", ""))}
 	if gm != null:
 		f["welle"] = int(gm.get("wave") if gm.get("wave") != null else 0)
 		# v1.88 (P1): Phase und lebende Sitze. Ohne diese Felder erfuhr das Handy
@@ -716,6 +729,7 @@ func _hello_senden() -> void:
 	# Token fuer Reconnect + Profil (Name, Farbe, Hut, Skin) in einem Feld.
 	var p: Dictionary = {
 		"token": _slot_token,
+		"build": str(ProjectSettings.get_setting("application/config/version", "")),
 		"name": String(mein_profil.get("name", "Handy")),
 		"color": int(mein_profil.get("color", 0)),
 		"hat": int(mein_profil.get("hat", 0)),
@@ -723,8 +737,7 @@ func _hello_senden() -> void:
 	}
 	var b: PackedByteArray = Proto.encode_hello(JSON.stringify(p), 0)
 	tr.send(1, Proto.CH_EVENT, b, true)
-	print("[MP][CLIENT] hello token=%s profil=%s" % [
-		"ja" if _slot_token != "" else "neu", str(p)])
+	print("[MP][CLIENT] hello build=%s" % p["build"])
 
 
 func _paket_verarbeiten(von: int, pkt: PackedByteArray) -> void:
@@ -810,7 +823,7 @@ func _server_hello(von: int, pkt: PackedByteArray) -> void:
 	_ack[slot] = 0
 	tr.send(von, Proto.CH_EVENT, Proto.encode_welcome(slot, maxi(1, tick - Proto.INPUT_DELAY)), true)
 	spieler_verbunden.emit(slot, String(spieler[slot].get("name", "")))
-	print("[MP][SERVER] hello peer=%d slot=%d token=%s" % [von, slot, "ja" if token != "" else "neu"])
+	print("[MP][SERVER] hello peer=%d slot=%d client_build=%s" % [von, slot, str(wahl.get("build", "?"))])
 
 
 func _server_input(von: int, pkt: PackedByteArray) -> void:
@@ -832,16 +845,25 @@ func _server_input(von: int, pkt: PackedByteArray) -> void:
 
 
 func _client_welcome(pkt: PackedByteArray) -> void:
+	if rolle != Rolle.CLIENT or _synchron:
+		return
 	var w: Dictionary = Proto.decode_welcome(pkt)
-	mein_slot = int(w.get("slot", 0))
+	if int(w.get("slot", 0)) < 2:
+		return
+	mein_slot = int(w["slot"])
 	versatz = int(w.get("tick", 0)) - tick
 	_synchron = true
+	sitz_bestaetigt.emit(mein_slot)
 	print("[MP][CLIENT] welcome slot=%d server_tick=%d versatz=%d" % [mein_slot, int(w.get("tick", 0)), versatz])
 
 
 func _client_bye(pkt: PackedByteArray) -> void:
-	print("[MP][CLIENT] abgelehnt grund=%d" % int(pkt[2]))
-	stoppe()
+	if rolle == Rolle.CLIENT:
+		_client_fehler("Lobby voll." if int(pkt[2]) == 1 else "Beitritt vom Host abgelehnt.")
+
+func _client_fehler(grund: String) -> void:
+	laeuft = false
+	verbindung_verloren.emit(grund)
 
 
 func _client_snapshot(pkt: PackedByteArray) -> void:
@@ -1020,7 +1042,7 @@ func _puppen_aktualisieren(sn: Dictionary) -> void:
 		if p == null or not is_instance_valid(p):
 			var skript = load("res://scripts/net/mp/monster_puppet.gd")
 			p = skript.new()
-			p.call("aufbau", typ)
+			p.call("aufbau", typ, gegner_texturen)
 			(eltern as Node).add_child(p)
 			_puppen[id] = p
 			_puppen_neu += 1

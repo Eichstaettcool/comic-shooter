@@ -43,6 +43,7 @@ var letzter_fehler: String = ""
 var zustand: String = "leer"          # leer|lade|ok|fehler|offline|unkonfiguriert|nicht_gewertet
 var zeilen: Array = []
 var cache_ms: int = 0
+var _cache_filter := ""
 var versuche_gesamt: int = 0
 var letzte_abgabe_score: int = -1
 var letzte_abgabe_ms: int = 0
@@ -151,9 +152,8 @@ func lb_url() -> String:
 	var e: String = OS.get_environment("COMIC_LB_URL").strip_edges()
 	if e != "":
 		return e.rstrip("/")
-	var p: String = _profil_url()
-	if p != "":
-		return p.rstrip("/")
+	if ProfileModule.lb_url_gesetzt:
+		return _profil_url().rstrip("/")
 	return str(ProjectSettings.get_setting("online/lb_url", "")).strip_edges().rstrip("/")
 
 
@@ -188,6 +188,7 @@ func cfg_aktualisieren(erzwingen: bool = false) -> void:
 	if alt_backend != b or alt_url != u:
 		# Neuer Endpunkt -> die alte Liste gilt nicht mehr.
 		cache_ms = 0
+		_cache_filter = ""
 		zeilen = []
 	print("[LB][CFG] backend=%s url=%s quelle=%s" % [
 		b, u if u != "" else "-", q])
@@ -785,14 +786,16 @@ func _nachreichen() -> void:
 
 # ---------------------------------------------------------------- Abruf
 func fetch(modus: String, stufe: String, erzwingen: bool = false) -> Array:
+	var filter := "%s|%s" % [modus.to_upper(), stufe.to_lower()]
 	var jetzt: int = Time.get_ticks_msec()
-	if not erzwingen and not zeilen.is_empty() and jetzt - cache_ms < 300000:
+	if not erzwingen and filter == _cache_filter and not zeilen.is_empty() and jetzt - cache_ms < 300000:
 		print("[LB][FETCH] cache=true rows=%d alter_ms=%d" % [zeilen.size(), jetzt - cache_ms])
 		rows_ready.emit(zeilen)
 		return zeilen
 	if not konfiguriert():
 		_set_zustand("unkonfiguriert", "KEIN ONLINE-ZUGANG KONFIGURIERT")
 		return []
+	letzter_fehler = ""
 	_set_zustand("lade", "LADE BESTENLISTE …")
 	if backend() != "playfab":
 		var out_n: Array = await _remote_fetch(modus, stufe)
@@ -801,6 +804,7 @@ func fetch(modus: String, stufe: String, erzwingen: bool = false) -> Array:
 			print("[LB][FETCH] backend=%s rows=0 ok=false fehler=%s" % [backend(), letzter_fehler])
 			return []
 		zeilen = out_n
+		_cache_filter = filter
 		cache_ms = Time.get_ticks_msec()
 		var top_n: int = int(out_n[0]["score"]) if out_n.size() > 0 else 0
 		print("[LB][FETCH] backend=%s rows=%d modus=%s stufe=%s top1_score=%d ok=true" % [
@@ -838,6 +842,7 @@ func fetch(modus: String, stufe: String, erzwingen: bool = false) -> Array:
 			"pid": str(zeile.get("PlayFabId", ""))
 		})
 	zeilen = out
+	_cache_filter = filter
 	cache_ms = Time.get_ticks_msec()
 	var top: int = int(out[0]["score"]) if out.size() > 0 else 0
 	print("[LB][FETCH] rows=%d stat=%s top1_score=%d ok=true" % [

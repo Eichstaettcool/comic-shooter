@@ -855,7 +855,8 @@ static func schutz_fuer_modus(game_mode: int, round_stufe: String, endlos_stufe:
 	if game_mode == 2:
 		match str(round_stufe):
 			"leicht": return "leicht"
-			"hart": return "schwer"
+			"hart", "schwer": return "schwer"
+			"hardcore": return "hardcore"
 		return "normal"
 	return endlos_stufe
 

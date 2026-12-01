@@ -26,6 +26,7 @@ extends CanvasLayer
 # ---------------------------------------------------------------------------
 # Signale — verdrahtet spaeter der Kopf (§4.10 / §3.7)
 # ---------------------------------------------------------------------------
+signal verlassen
 signal bereit_gewuenscht(an: bool)
 signal modus_gewuenscht(idx: int)
 signal grad_gewuenscht(idx: int)
@@ -273,7 +274,7 @@ func _ready() -> void:
     # --- Fussbereich: VERLASSEN / BEREIT / Fussnote (§3.3 / §8.4) ---
     var verl := _baue_button(Vector2(20, 770), Vector2(240, 96), "VERLASSEN", 28, C_WHITE, C_PAPER, C_ROT, 5)
     _verlassen_btn = verl[0]
-    _verlassen_btn.tooltip_text = "Trennt nur dieses Geraet (spaeter vom Kopf verdrahtet)"
+    _verlassen_btn.pressed.connect(func() -> void: verlassen.emit())
 
     var bereit := _baue_button(Vector2(1060, 720), Vector2(520, 148), "BEREIT?", 44, C_YELLOW, C_PAPER, C_YELLOW, 6)
     _bereit_btn = bereit[0]
