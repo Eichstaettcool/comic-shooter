@@ -202,6 +202,8 @@ func dps_at(t: int, stufe: String) -> float: return _wpn_p().dps_at(t, stufe)
 func rarity_label(key: String) -> String: return _wpn_p().rarity_label(key)
 
 var projectile_scene: PackedScene = null
+# v1.98 (B196-4): Zaehler fuer den Positionsbeleg (Regel 2: kein stiller Pfad).
+var _schuss_dbg: int = 0
 
 # --- Runde 15: Utilitys, Zielen, Tasten ---
 var utilities: Dictionary = { "potion": 0, "bomb": 0 }
@@ -711,19 +713,30 @@ func _shoot() -> void:
 		for i in range(spread_count):
 			var angle_offset = (float(i) / float(spread_count - 1) - 0.5) * 0.3
 			var proj = projectile_scene.instantiate()
-			proj.position = weapon_holder.global_position
 			var dir = facing_direction.rotated(angle_offset)
 			proj.set_direction(dir, proj_speed)
 			proj.set_damage(proj_damage)
 			proj.owner_slot = player_id      # Runde 33: Coins dem Schuetzen zuordnen
 			get_parent().add_child(proj)
+			# v1.98 (B196-4): GLOBAL nach add_child. Vorher wurde eine globale
+			# Koordinate in 'position' (lokal zum Parent) geschrieben; sobald der
+			# Parent einen Transform hat, startet das Projektil versetzt auf der
+			# Map. Der Nutzer sah genau das: "es schiesst ein unsichtbarer Spieler".
+			proj.global_position = weapon_holder.global_position
 	else:
 		var proj = projectile_scene.instantiate()
-		proj.position = weapon_holder.global_position
 		proj.set_direction(facing_direction, proj_speed)
 		proj.set_damage(proj_damage)
 		proj.owner_slot = player_id          # Runde 33
 		get_parent().add_child(proj)
+		proj.global_position = weapon_holder.global_position
+		_schuss_dbg += 1
+		if _schuss_dbg % 5 == 1:
+			var par := get_parent() as Node2D
+			var poff: Vector2 = par.global_position if par != null else Vector2.ZERO
+			print("[SCHUSS][POS] slot=%d wh=(%.0f,%.0f) figur=(%.0f,%.0f) parent=(%.0f,%.0f) off=%.1f" % [
+				player_id, weapon_holder.global_position.x, weapon_holder.global_position.y,
+				global_position.x, global_position.y, poff.x, poff.y, poff.length()])
 
 	_spawn_muzzle_flash()
 	# Co-op: der Host meldet die Schuesse des Mitspielers an dessen Client

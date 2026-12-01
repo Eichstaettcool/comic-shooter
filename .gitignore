@@ -111,6 +111,7 @@ debug.keystore
 
 # Messbelege (nur lokal)
 logs_*.txt
+logs_*/
 
 # Aufraeumen 25.11.: archivierte Altbestaende (nicht loeschen)
 archiv/

@@ -21,8 +21,41 @@ Ohne Beleg gilt NICHTS als behoben. „0 SCRIPT ERROR" ist KEIN Beweis, dass das
 ---
 
 ## PRIORITÄT 1 — Showstopper (Spiel unbrauchbar)
-### U1  Runde startet im Sekundentakt neu  `[OFFEN]`
+### U1  Runde startet im Sekundentakt neu  `[UNBEST]` (lokal behoben, Handy offen)
 - User: „ganz viele fehler", „das spiel so unbrauchbar".
+- **Ursache v1.96 belegt** (`logs_b18812/host_v195b.log`): Solo-Couch = genau 1 Sitz
+  (`players=[2]`, `near=false revive=0.0/5.0 partner=[2]`). `gm_downed._tick_downed`
+  findet keinen stehenden Partner → `alle_liegen=true` bei JEDEM Tod →
+  `[KERN][OVER]` (Z.1046/1514/2089) → `phase=over` → Overkarte
+  (`MOUSE_FILTER_STOP`, Touch=0) → `NEUE RUNDE` → `[KERN][NEUSTART] ... runde=1`
+  (6 Zeilen: 1058/1059/1360/1627/1628/1929). 3 Tode / 2 Neustarts, Runde bleibt 1.
+  **Kein Button-Bug**, sondern die 2-Spieler-Revive-Mechanik bei 1 Spieler.
+- **Fix** (`gm_downed.gd`): bei `mp_aktiv() && players.size() <= 1` automatischer
+  Revive statt OVER. Beleg 2-Prozess-Lauf: `[KERN][SOLO][REVIVE] ... hp=3`,
+  0x OVER, 0x NEUSTART, `phase=fight zustand=2`, 0 SCRIPT ERROR
+  (`logs_b18812/solo196_srv.log` / `_cli.log`); A/B ohne Fix `PASS=false`.
+  - **Geraete-Test 28.11. (belegt):** Handy `ZY22LJ67W7`, WLAN `192.168.10.181/24`,
+    Host im sichtbaren Fenster (`bind=192.168.10.124`). Verbindung
+    `[MP][SERVER] hello peer=1 slot=2`, `[LOBBY][START] countdown handys=1 bereit=1`,
+    `[KERN][START] figur slot=2 angelegt`, `snaps/s=20 verlust=0`.
+    `[KERN][NEUSTART]=0`, `[KERN][OVER]=0`, `[WAVE][RESET]=0`, `SCRIPT ERROR=0`.
+    Der Neustart-Loop ist am echten Setup gestoppt.
+  - **Stand 28.11. nach lokalen Fixes (ohne Handy):**
+    - B196-3 (Positionsdrift) behoben: `drift7=176.83 -> 0.00 px / 60 Ticks`,
+      2-Prozess-Lauf `korrekturen=2 drift=13 verlust=0` (vorher `1192/2446`).
+    - B196-2 (Revive-Kaskade) behoben: genau **1** Solo-Revive pro Runde,
+      danach normales Run-Ende. Beleg `logs_b18812/b196_2_diag.log`
+      `GESAMT PASS=true`, `logs_b18812/gesamt_srv.log`: 1x
+      `[KERN][SOLO][REVIVE]`, 0x OVER, 0x NEUSTART, 0 SCRIPT ERROR.
+    - B196-4 war eine **Fehldiagnose**: Messung `[MP][SCHUSS] ... d=12.0` px
+      (8x) — der Schuss startet an der Figur. Die roten Kugeln im Screenshot
+      waren Monster-Projektile; „Sichtbarer schiesst nicht" war ein
+      Folge-Symptom des Drifts. Kein Schein-Fix gesetzt.
+    - B196-5 (verify.sh wertete Proben nicht als Gate) behoben.
+    - `verify.sh`: `IMPORT_ERR=0 PROBE_FAIL=0 [VERIFY] OK`.
+    - **Offen:** Re-Test am echten Handy + sichtbaren Fenster und S2
+      Touch-Pfad. Handy ist ausgesteckt. Siehe `BUGLISTE.md`,
+      `SPEC_B196_3_POSITION.md`, `game-studio/gates/HANDOVER_ALLE_196.md`.
 - Beleg: `[KERN][NEUSTART] anfrage slot=2`, `[KERN][NEUSTART] grund=handy quelle=handy … runde=1`
   (6× in einem Lauf). Abwechselnd mit `[MP][SERVER] input slot=2 move=(0.00,0.00) tasten=0`.
 - Verdacht-Kette: Spieler steht (Eingabe 0, s. U2) → Monster töten ihn → Handy zeigt
@@ -33,7 +66,13 @@ Ohne Beleg gilt NICHTS als behoben. „0 SCRIPT ERROR" ist KEIN Beweis, dass das
 - Nächster Schritt: Ursache des Todes-Loops finden (warum stirbt der Handy-Spieler sofort?),
   DANN entscheiden ob Tod→Over→Restart der richtige Flow ist. NICHT den Button „fixen".
 
-### U2  Handy sendet keine Bewegung/Feuer (Eingabe = 0)  `[OFFEN]`
+### U2  Handy sendet keine Bewegung/Feuer (Eingabe = 0)  `[OFFEN]` — Beweis im Log vorhanden
+- **v1.96 belegt:** Im `fight`-Zustand liefert Touch sehr wohl `≠0`:
+  `host_v195b.log` Z.1042 `[MP][SERVER] input slot=2 move=(0.79,0.62) tasten=1 n=3720`
+  und Z.1451 `move=(-0.55,-0.84) tasten=1 n=5160` (nach Respawn). Die
+  `move=(0.00,0.00) tasten=0`-Zeilen liegen in OVER/DEAD, wo die Overkarte
+  (`MOUSE_FILTER_STOP`) jeden Touch schluckt. Übertragung ist also nicht kaputt.
+  Rest: am echten Handy dauerhaft im Fight messen (eigene Runde nach S1).
 - User: „der client kann sich nicht bewegen", „ich kann mich nicht bewegen".
 - Beleg: `input slot=2 move=(0.00,0.00) tasten=0` über weite Strecken.
 - Gegenteil-Beleg (früher, bei echtem Input): `input slot=2 move=(-0.87,0.50) tasten=1` kam an.

@@ -3,17 +3,30 @@
 Quelle der Wahrheit für Details: `NUTZER_FEHLER_HANDOFF.md` (U1–U14). Hier als Storys.
 
 ## PRIORITÄT 1 — Showstopper
-### S1  Tod-/Neustart-Loop stoppen   [OFFEN]
-- Symptom: „das spiel ist so unbrauchbar", `[KERN][NEUSTART] grund=handy` ×6.
-- Kernregel: In einer Runde darf `[KERN][NEUSTART]` NICHT wiederholt auftreten; der
-  Handy-Spieler darf nicht sofort sterben.
-- Nächster Schritt: Ursache finden, warum der Handy-Spieler im Sekundentakt stirbt
-  (stationär + Monster?) → erst dann Flow-Entscheidung.
+### S1  Tod-/Neustart-Loop stoppen   [!] Geraet: Loop weg, Run unspielbar
+- Geraete-Test 28.11. (`logs_b18812/geraet_host_v196.log`, Handy ZY22LJ67W7,
+  sichtbares Fenster): `[KERN][NEUSTART]=0`, `[KERN][OVER]=0`,
+  `[WAVE][RESET]=0`, `SCRIPT ERROR=0`, `runde=0` bleibt, `snaps/s=20 verlust=0`.
+  Der Neustart-Loop ist am echten Setup gestoppt — **aber S1 ist nicht abgenommen**.
+- Offen: Revive-Kaskade (23x `[KERN][SOLO][REVIVE]`, Tod alle ~7,5 s) = B196-2.
+  Und der vom Nutzer als Hauptbug benannte B196-3: Figur von 7 Monstern an den
+  Kartenrand geschoben, nicht mehr bewegbar (`[COUCH][KAM] (640,700)→(3862,307)`
+  trotz `move=(1.00,0.09)`). Diagnose-Probe `probe_monster_drift.gd`
+  `drift7=176.83 px / 60 ticks -> DRIFT=OFFEN`.
+- Alle lokal belegbaren Bugs behoben: B196-1 (Neustart-Loop), B196-2
+  (Revive-Kaskade: genau 1 Revive/Runde), B196-3 (Positionsdrift),
+  B196-5 (verify.sh Gate). B196-4 war eine Fehldiagnose (Schuss-Ursprung
+  `d=12.0` px, kein Code-Fehler). Belege: `logs_b18812/gesamt_srv.log`,
+  `b196_2_diag.log`, `b196_4_srv.log`, `fix196_srv.log`, `verify.sh`.
+- **Offen:** Re-Test am echten Handy + sichtbaren Fenster (Handy ausgesteckt)
+  und S2 Touch-Pfad. Handover: `game-studio/gates/HANDOVER_ALLE_196.md`.
+- S2-Kernbeleg lokal: 10x `input slot=2 move=(≠0) tasten=1` im 2-Prozess-Lauf;
+  Touch-Pfad am Geraet weiterhin offen.
 
-### S2  Handy-Eingabe != 0   [OFFEN]
-- Symptom: „client kann sich nicht bewegen", `input slot=2 move=(0.00,0.00) tasten=0`.
-- Kernregel: Bei Stick/Feuer am Handy: `[MP][SERVER] input slot=2 move=(≠0) tasten=1`.
-- Nächster Schritt: am echten Handy prüfen, ob Touch im „fight"-Zustand sendet.
+### S2  Handy-Eingabe != 0   [~] Kern belegt, Touch-Pfad offen
+- Im Fight-Zustand BELEGT: `move=(0.79,0.62) tasten=1 n=3720` (Z.1042),
+  `move=(-0.55,-0.84) tasten=1 n=5160` (Z.1451). Die `0`-Zeilen liegen in OVER/DEAD.
+- Nächster Schritt: am echten Handy dauerhaft im Fight messen (eigene Runde).
 
 ## PRIORITÄT 2 — Kernmechanik
 ### S3  Schüsse/Kugeln sichtbar + treffen   [UNBEST]

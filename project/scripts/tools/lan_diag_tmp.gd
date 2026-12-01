@@ -112,6 +112,7 @@ func _run() -> void:
 		"mptest183": "checks18",
 		"musik182": "checks18",
 		"neustart188": "checks18",
+		"solo196": "checks18",
 		"orte178": "checks18",
 		"rolle183": "checks18",
 		"saison180": "checks18",

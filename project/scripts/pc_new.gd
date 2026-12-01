@@ -104,22 +104,24 @@ func _shoot() -> void:
 	var proj_speed = weapon["speed"]
 	var proj_damage = weapon["damage"]
 
+	# v1.98 (B196-4): gleiche Korrektur wie player_controller.gd — global NACH
+	# add_child, sonst startet das Projektil bei einem Parent-Transform versetzt.
 	if current_weapon == WeaponType.SHOTGUN and weapon.has("spread"):
 		var spread_count = weapon["spread"]
 		for i in range(spread_count):
 			var angle_offset = (float(i) / float(spread_count - 1) - 0.5) * 0.3
 			var proj = projectile_scene.instantiate()
-			proj.position = weapon_holder.global_position
 			var dir = facing_direction.rotated(angle_offset)
 			proj.set_direction(dir, proj_speed)
 			proj.set_damage(proj_damage)
 			get_parent().add_child(proj)
+			proj.global_position = weapon_holder.global_position
 	else:
 		var proj = projectile_scene.instantiate()
-		proj.position = weapon_holder.global_position
 		proj.set_direction(facing_direction, proj_speed)
 		proj.set_damage(proj_damage)
 		get_parent().add_child(proj)
+		proj.global_position = weapon_holder.global_position
 
 func take_damage(amount: int) -> void:
 	health -= amount

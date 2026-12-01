@@ -835,9 +835,20 @@ func start_game(duo: bool = false, lan: bool = false):
 		ui_manager.call("hide_load_after_run")
 
 func _spawn_slot_player(slot: int, is_remote_driven: bool, is_remote_ctrl: bool) -> Node:
-	# Runde 65: Existiert fuer diesen Slot schon eine Figur, muss sie weg.
-	# Vorher blieb der alte Charakter in der Welt stehen (Doppel-Spawn): er
-	# nahm weiter Schaden, starb mit und riss den Run mit.
+	# v1.98 (B196-9): IDEMPOTENT. Drei Pfade rufen fuer denselben Slot:
+	# game_manager.gd (Run-Start), gm_mp_sync.gd:246, gm_mp_sync.gd:483.
+	# Vorher erzeugte JEDER Aufruf einen neuen Node; der alte wurde nur per
+	# queue_free() (Frame-Ende) entfernt -> zwei Figuren gleichzeitig im
+	# ysort. players[slot] zeigte auf den neuen, das sichtbare Rig blieb
+	# stehen, der unsichtbare Schuetze feuerte von der Kartenmitte.
+	# Nutzer seit Tagen: "er schiesst aber der spieler ist unsichtbar".
+	var vorhanden = players.get(slot, null)
+	if vorhanden != null and is_instance_valid(vorhanden) \
+			and int(vorhanden.get("health")) > 0 and not bool(vorhanden.get("downed")):
+		vorhanden.set("remote_driven", is_remote_driven)
+		vorhanden.set("remote_controlled", is_remote_ctrl)
+		print("[COOP][SPAWN] slot=%d idempotent=true figuren=%d" % [slot, _zaehle_figuren()])
+		return vorhanden
 	var old = players.get(slot, null)
 	if old != null and is_instance_valid(old):
 		if old.player_died.is_connected(Callable(self, "_on_player_died")):
@@ -867,9 +878,20 @@ func _spawn_slot_player(slot: int, is_remote_driven: bool, is_remote_ctrl: bool)
 	p.connect("health_changed", Callable(self, "_on_slot_health").bind(slot))
 	p.connect("player_died", Callable(self, "_on_player_died"))
 	players[slot] = p
+	print("[COOP][SPAWN] slot=%d neu=true figuren=%d" % [slot, _zaehle_figuren()])
 	var pr := _slot_texture_profile(slot)
 	p.call("apply_profile", int(pr["color"]), int(pr["hat"]), int(pr.get("rig", 0)))
 	return p
+
+func _zaehle_figuren() -> int:
+	# Beleg fuer B196-9: wie viele Figuren liegen WIRKLICH im ysort?
+	if ysort == null or not is_instance_valid(ysort):
+		return -1
+	var n: int = 0
+	for c in ysort.get_children():
+		if c is CharacterBody2D:
+			n += 1
+	return n
 
 func _on_slot_health(new_health: int, slot: int) -> void:
 	var p = players.get(slot, null)

@@ -496,6 +496,10 @@ func setze_phase(ph: String) -> void:
 	_phase = ph
 	if _over_sp != null and is_instance_valid(_over_sp):
 		_over_sp.visible = (ph == "over")
+		# v1.97 (B196-7): Nur in "over" darf die Karte Touches schlucken.
+		# Im Fight MUSS sie IGNORE sein, sonst friert der Joystick ein,
+		# selbst wenn die Karte aus einem Alt-Zustand noch sichtbar ist.
+		_over_sp.mouse_filter = Control.MOUSE_FILTER_STOP if ph == "over" else Control.MOUSE_FILTER_IGNORE
 		if ph == "over":
 			print("[HANDYHUD][OVER] phase=over knopf=neue_runde")
 		else:

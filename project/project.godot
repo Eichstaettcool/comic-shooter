@@ -40,3 +40,10 @@ window/handheld/orientation = 4
 driver = 0
 textures/vram_compression/import_etc2_astc = true
 
+[input_devices]
+; v1.98 (S2): TouchScreenButton (hud.gd:498) nimmt nur InputEventScreenTouch.
+; Auf einem Desktop-Couch-Client mit Maus kam deshalb nie ein Feuer-Bit an:
+; [CLIENT][INPUT] feuer=false (2000x), [MP][SERVER] tasten=0 (54x), MP_FEUER=0.
+; Emulation macht Mausklicks zu Touch-Events; am Handy bleiben echte Touch-Events.
+pointing/emulate_touch_from_mouse = true
+

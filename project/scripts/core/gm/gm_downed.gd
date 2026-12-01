@@ -67,6 +67,25 @@ func _tick_downed(delta: float) -> void:
 				any_standing = true
 				break
 		if not any_standing:
+			# v1.96/v1.97 (S1, B196-2 zurueckgenommen): Solo-Couch = genau 1
+			# Handy, der Bildschirm hat keinen Sitz. Die Downed-/Revive-Mechanik
+			# braucht einen PARTNER; ohne ihn ist any_standing bei JEDEM Tod
+			# sofort false -> alle_liegen -> OVER -> Vollbild-Overkarte
+			# (mouse_filter=STOP, Touch=0) -> NEUE RUNDE -> NEUSTART -> Runde 1.
+			# v1.96-Zwischenstand "1 Revive dann OVER" hat genau diesen Pfad
+			# wieder geoeffnet (Beleg geraet_final_srv.log Z.1405/1406:
+			# [KERN][NEUSTART] grund=handy ... runde=1). Deshalb bei Solo
+			# konsequent KEIN OVER: automatischer Revive, Run laeuft weiter.
+			# Die Revive-Kaskade entstand aus input=0 (klebende Overkarte),
+			# nicht aus der Anzahl der Revives — mit funktionierender Eingabe
+			# bewegt sich der Spieler und stirbt nicht im 7,5-s-Takt.
+			if mp_aktiv() and players.size() <= 1:
+				var solo_fig = players.get(sl, null)
+				_revive_player(sl)
+				var solo_hp: int = int(solo_fig.get("health")) if is_instance_valid(solo_fig) else -1
+				print("[KERN][SOLO][REVIVE] slot=%d grund=kein_partner over_verhindert=true hp=%d runde=%d" % [
+					sl, solo_hp, int(wave)])
+				return
 			# v1.88 (P1): Im Kern-Modus NICHT ins Menue springen - der Bildschirm
 			# bleibt im Run-Ende, die Handys bekommen phase=over und den Knopf
 			# NEUE RUNDE. Vorher lief hier quit_to_menu() und alle Handys hingen.

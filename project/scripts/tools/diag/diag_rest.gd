@@ -356,6 +356,56 @@ func _m_downed() -> void:
 				print("[TEST][B11/B12] OK: aufgeweckt nach %d ticks, health=%d" % [i + 1, int(p1.health)])
 				break
 			await get_tree().process_frame
+		# B14 (v1.96 / S1): Solo-Couch = genau 1 Spieler im Kern-Modus.
+		# Ohne Fix: alle_liegen -> [KERN][OVER] -> DEAD -> Neustart-Loop
+		# (logs_b18812/host_v195b.log: 3 Tode, 2 Neustarts, runde=1).
+		# Mit Fix: [KERN][SOLO][REVIVE], kein OVER, Run laeuft weiter.
+		var dummy_mp := Node.new()
+		dummy_mp.name = "Solo196MpRef"
+		gm.add_child(dummy_mp)
+		NetManager.mp_modus = true
+		NetManager.mp_ref = dummy_mp
+		gm.set("lan_mode", true)
+		gm.set("_revive_held", false)
+		var zst_vor: int = int(gm.get("current_state"))
+		gm.set("current_state", 2)          # PLAYING (nur fuer die Messung)
+		p2.health = 0
+		p2.downed = true
+		gm.players = { 2: p2 }
+		gm.downed = { 2: true }
+		gm.downed_time = { 2: 30.0 }
+		gm.revive_progress = { 2: 0.0 }
+		print("[SOLO196][VOR] spieler=%s downed=%s hp=%d phase=%s zustand=%d" % [
+			str(gm.players.keys()), str(gm.downed), int(p2.health),
+			str(gm.call("mp_phase")), int(gm.get("current_state"))])
+		gm.call("_tick_downed", 0.1)
+		var ph_nach: String = str(gm.call("mp_phase"))
+		var pass_solo: bool = ph_nach != "over" and int(p2.health) > 0 and gm.downed.is_empty()
+		print("[SOLO196][NACH] downed=%s hp=%d phase=%s zustand=%d runde=%d" % [
+			str(gm.downed), int(p2.health), ph_nach, int(gm.get("current_state")), int(gm.get("wave"))])
+		print("[SOLO196] PASS=%s kein_over=%s revive_hp=%d downed_leer=%s" % [
+			str(pass_solo), str(ph_nach != "over"), int(p2.health), str(gm.downed.is_empty())])
+		# B15 (v1.97): zweiter Solo-Tod im SELBEN Run -> erneuter Revive,
+		# KEIN OVER. Der B196-2-Zaehler ("1 Revive dann OVER") war ein
+		# Fehlfix: er hat am Geraet den OVER->NEUSTART-Loop reaktiviert
+		# (geraet_final_srv.log Z.1405/1406). B196-2 ist zurueckgenommen.
+		p2.health = 0
+		p2.downed = true
+		gm.downed = { 2: true }
+		gm.downed_time = { 2: 30.0 }
+		gm.revive_progress = { 2: 0.0 }
+		gm.call("_tick_downed", 0.1)
+		var ph_b15: String = str(gm.call("mp_phase"))
+		var pass_b15: bool = ph_b15 != "over" and int(p2.health) > 0
+		print("[SOLO196][B15] zweiter_tod phase=%s hp=%d kein_over=%s -> %s" % [
+			ph_b15, int(p2.health), str(pass_b15), "PASS" if pass_b15 else "FAIL"])
+		print("[SOLO196] GESAMT PASS=%s (B14=%s B15=%s)" % [
+			str(pass_solo and pass_b15), str(pass_solo), str(pass_b15)])
+		# Ruecksetzen, damit B13 (zwei Spieler) unveraendert laeuft.
+		NetManager.mp_modus = false
+		NetManager.mp_ref = null
+		gm.players = { 1: p1, 2: p2 }
+		gm.set("current_state", zst_vor)
 		# B13: beide liegen
 		gm.downed = { 1: true, 2: true }
 		gm.downed_time = { 1: 5.0, 2: 5.0 }

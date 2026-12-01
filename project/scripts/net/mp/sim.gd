@@ -74,23 +74,61 @@ static func frei(m: Vector2, waende: Array) -> bool:
 	return not _trifft(m, waende)
 
 
-# v1.94: Spieler aus Monstern herausschieben (kein "Kleben"). Determininstisch:
-# gleiche Kreise + gleicher Radius auf Server und Client. Resistenz gegen exakt
-# gleiche Position durch feste Richtung (1,0).
+# v1.96 (B196-3): EINMALIGE Korrektur beim Anlegen/Respawn eines Spielers.
+# EinSpawn/Teleport kann mitten in einem Monster landen; dann wird der Spieler
+# auf den Mindestabstand gesetzt. Alle fehlenden Abstaende werden relativ zur
+# UNVERAENDERTEN Startposition gesammelt und einmal angewandt (nicht pro
+# Monster nacheinander auf `neu` — das war der Random-Walk-Drift).
+# Diese Funktion gehoert zum SPAWN, nicht in den Tick.
+static func spawn_ausweichen(p: Dictionary, kreise: Array) -> Dictionary:
+	var start: Vector2 = Vector2(float(p.get("x", 0.0)), float(p.get("y", 0.0)))
+	var mind: float = MONSTER_RAD + RADIUS
+	var push: Vector2 = Vector2.ZERO
+	for c in kreise:
+		var cv: Vector2 = c
+		var d: Vector2 = start - cv
+		var dist: float = d.length()
+		if dist >= mind:
+			continue
+		if dist < 0.001:
+			d = Vector2(1.0, 0.0)
+			dist = 0.0
+		push += d.normalized() * (mind - dist)
+	if push.length() > mind:
+		push = push.normalized() * mind
+	p["x"] = start.x + push.x
+	p["y"] = start.y + push.y
+	return p
+
+
+# v1.94/v1.96: Kollision gegen Monster IM TICK. Diese Funktion wird auf Server
+# (mp_net.gd:476) UND Client (mp_net.gd:660) mit demselben Zustand aufgerufen
+# und MUSS zustandslos und bitgleich bleiben.
+# Bis v1.95 schob sie den Spieler jedes Ticks aus jedem Monster heraus
+# (`neu = cv + d.normalized()*mind`, `neu` veraendert weitergereicht). Bei
+# 7 Monstern sprang die Position jeden Tick auf den Rand des zuletzt
+# geprueften Monsters -> Random-Walk ueber die Karte. Beleg am Geraet:
+# [COUCH][KAM] (640,700) -> (3862,307) trotz move=(1.00,0.09).
+# Jetzt: Monster schieben NICHT. Wer von aussen frisch in ein Monster laeuft,
+# dessen Bewegung wird blockiert (wie an einer Wand). Wer schon in der Traube
+# steht, darf sich frei HERAUSbewegen — genau das war "ich kann sie nicht
+# wegbewegen". Kontakt-Schaden kommt weiter ueber Angriffsreichweite (46 > 36),
+# nicht ueber physischen Overlap.
 static func monster_ausweichen(p: Dictionary, kreise: Array) -> Dictionary:
-	var neu: Vector2 = Vector2(float(p.get("x", 0.0)), float(p.get("y", 0.0)))
+	var pos: Vector2 = Vector2(float(p.get("x", 0.0)), float(p.get("y", 0.0)))
+	var v: Vector2 = Vector2(float(p.get("vx", 0.0)), float(p.get("vy", 0.0)))
+	# schritt() setzt q.x = p.x + v.x*dt und q.vx = v.x -> Position vor dem
+	# Tick exakt rekonstruierbar. Bei Wandkontakt ist vx=0 und alt.x == pos.x.
+	var alt: Vector2 = pos - v * Proto.DT
 	var mind: float = MONSTER_RAD + RADIUS
 	for c in kreise:
 		var cv: Vector2 = c
-		var d: Vector2 = neu - cv
-		var dist: float = d.length()
-		if dist < mind:
-			if dist < 0.001:
-				d = Vector2(1.0, 0.0)
-				# Richtung unten ueber normalized() -> kein Ueberschiessen
-			neu = cv + d.normalized() * mind
-	p["x"] = neu.x
-	p["y"] = neu.y
+		if pos.distance_to(c) < mind and alt.distance_to(c) >= mind:
+			p["x"] = alt.x
+			p["y"] = alt.y
+			p["vx"] = 0.0
+			p["vy"] = 0.0
+			return p
 	return p
 
 

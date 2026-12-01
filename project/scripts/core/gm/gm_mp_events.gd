@@ -195,9 +195,15 @@ func _handy_hud_aktualisieren() -> void:
 			ms, wname if wname != "" else "leer"])
 	_handy_hud.call("setze_waffe", wname)
 	# v1.88 (P1): Phase aus dem Snapshot -> Overlay "RUNDE VORBEI".
-	if mp_aktiv():
-		var ph: String = str((NetManager.mp_ref.get("zustand") as Dictionary).get("phase", "fight"))
-		_handy_hud.call("setze_phase", ph)
+	# v1.97 (B196-7): Der Snapshot-Zustand kann nach "NEUE RUNDE" noch auf
+	# "over" stehen, waehrend der Run laeuft. Dann klebt die Vollbild-Overkarte
+	# (mouse_filter=STOP) und blockt JEDEN Touch -> input=0 -> Tod -> OVER ->
+	# NEUSTART (Beleg geraet_final_srv.log Z.1405/1406). Ein laufender Run mit
+	# vollen Herzen darf daher NIE die Overkarte zeigen.
+	var ph: String = str((NetManager.mp_ref.get("zustand") as Dictionary).get("phase", "fight"))
+	if int(current_state) == 2 and hp > 0:
+		ph = "fight"
+	_handy_hud.call("setze_phase", ph)
 
 func _on_handy_neustart() -> void:
 	# Der Sitz bittet um eine neue Runde - der Server entscheidet.

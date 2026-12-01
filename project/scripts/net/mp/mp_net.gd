@@ -222,6 +222,9 @@ func spieler_anlegen(slot: int, name: String, pos: Vector2) -> void:
 	p["x"] = pos.x
 	p["y"] = pos.y
 	p["name"] = name
+	# v1.96 (B196-3): einmalige Spawn-Korrektur, falls der Startpunkt in einem
+	# Monster liegt. Der laufende Tick darf NICHT mehr schieben (monster_ausweichen).
+	p = Sim.spawn_ausweichen(p, _monster_kreise())
 	spieler[slot] = p
 	_namen[slot] = name
 	_puffer[slot] = {}

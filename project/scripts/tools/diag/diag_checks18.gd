@@ -113,6 +113,10 @@ func start(g: Node, m: String) -> void:
 		await _neustart188()
 		get_tree().quit()
 		return
+	if mode == "solo196":
+		await _solo196()
+		get_tree().quit()
+		return
 	if mode == "uiblatt":
 		await _uiblatt()
 		get_tree().quit()
@@ -2195,6 +2199,71 @@ func _couch186() -> void:
 					str(bool((gm.get("ysort") as CanvasItem).visible)) if gm.get("ysort") != null else "?",
 					str(bool((gm.get("ui_manager").get("touch_layer") as CanvasItem).visible))])
 		print("[COUCH186][CLIENT][ENDE]")
+
+func _solo196() -> void:
+	# v1.96 (S1): ECHTER Solo-Couch-Run (2 Prozesse, Kern-ENet). Der Bildschirm
+	# hostet ohne eigene Figur, genau 1 Handy verbindet sich, dann wird der
+	# Handy-Spieler per take_damage getoetet. Erwartung nach dem Fix:
+	# KEIN [KERN][OVER], KEIN [KERN][NEUSTART], phase bleibt "fight",
+	# [KERN][SOLO][REVIVE] erscheint, Runde laeuft weiter.
+	for _f in range(16):
+		await get_tree().process_frame
+	_diag_bild_aus()
+	var rolle: String = OS.get_environment("COMIC_MPROLLE")
+	if rolle == "":
+		rolle = "server"
+	var port: int = 7811
+	if OS.get_environment("COMIC_MPPORT") != "":
+		port = int(OS.get_environment("COMIC_MPPORT"))
+	NetManager.ENET_PORT = port
+	if rolle == "server":
+		gm.call("set_game_mode", 2)
+		gm.set("role_bildschirm", true)
+		gm.call("start_lan_host", 2)
+		print("[SOLO196][SERVER] host_gestartet port=%d" % port)
+		var gestartet: bool = false
+		var getoetet: bool = false
+		var start_frame: int = 0
+		for i in range(int(100.0 * 60.0)):
+			await get_tree().physics_frame
+			var mp = NetManager.mp_ref
+			if mp == null:
+				continue
+			if not gestartet and (mp.get("spieler") as Dictionary).size() >= 1:
+				gestartet = true
+				start_frame = i
+				gm.call("start_lan_run_as_host")
+				print("[SOLO196][SERVER] run_gestartet frame=%d figuren=%s" % [
+					i, str((gm.get("players") as Dictionary).keys())])
+			if gestartet and not getoetet and i - start_frame >= int(4.0 * 60.0):
+				getoetet = true
+				var fig = (gm.get("players") as Dictionary).get(2, null)
+				if fig != null and is_instance_valid(fig):
+					fig.call("take_damage", 999)
+					print("[SOLO196][SERVER] tod_ausgeloest slot=2 hp=%d" % int(fig.call("get_health")))
+				else:
+					print("[SOLO196][SERVER][FEHLER] keine_figur slot=2 figuren=%s" % [
+						str((gm.get("players") as Dictionary).keys())])
+			if getoetet and (i - start_frame) % 120 == 0:
+				print("[SOLO196][SERVER] t=%.1fs phase=%s zustand=%d downed=%s runde=%d" % [
+					float(i - start_frame) / 60.0, str(gm.call("mp_phase")),
+					int(gm.get("current_state")), str(gm.get("downed")), int(gm.get("wave"))])
+		print("[SOLO196][SERVER][ENDE]")
+	else:
+		gm.call("start_lan_join", "127.0.0.1")
+		print("[SOLO196][CLIENT] join 127.0.0.1 port=%d" % port)
+		for i in range(int(90.0 * 60.0)):
+			await get_tree().physics_frame
+			var mpx = NetManager.mp_ref
+			if mpx != null and int(gm.get("current_state")) == 2:
+				var dirv := Vector2.RIGHT.rotated(float(i) * 0.12)
+				mpx.call("eingabe_setzen", dirv, dirv, 1)
+			if i % 300 == 299:
+				print("[SOLO196][CLIENT] t=%.0fs zustand=%d slot=%d" % [
+					float(i + 1) / 60.0, int(gm.get("current_state")),
+					int(mpx.get("mein_slot")) if mpx != null else -1])
+		print("[SOLO196][CLIENT][ENDE]")
+
 
 func _uiblatt() -> void:
 	# v1.88 (P0): Kontaktblatt - alle Controller-HUD-Zustaende in Folge abbilden.
