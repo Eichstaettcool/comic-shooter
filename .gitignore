@@ -123,3 +123,25 @@ fw_*.bat
 fw_*.txt
 comic-shooter-wt/
 *_wt/
+
+# ============================================================
+# Nur was in der APK landet bleibt im Repo (Beschluss 01.12.2026):
+# project/ + README, LICENSE, CHANGELOG, CREDITS, Export-Skripte.
+# Alles andere ist Arbeitsmaterial und bleibt lokal.
+# ============================================================
+/screenshots/
+/game-studio/
+/templates/
+/project.yaml
+/BUGLISTE.md
+/COUCH_GATE.md
+/HANDOFF_*.md
+/NUTZER_FEHLER_HANDOFF.md
+/WORKFLOW.md
+/KONZEPT_*.md
+/STATUS_*.md
+/*.apk
+/*.apk.*
+project/*.md
+project/*.txt
+project/scripts/**/*.gd.txt
