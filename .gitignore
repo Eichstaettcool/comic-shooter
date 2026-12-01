@@ -129,7 +129,20 @@ comic-shooter-wt/
 # project/ + README, LICENSE, CHANGELOG, CREDITS, Export-Skripte.
 # Alles andere ist Arbeitsmaterial und bleibt lokal.
 # ============================================================
-/screenshots/
+/screenshots/*
+!/screenshots/01-startseite.png
+!/screenshots/02-modus-endlos.png
+!/screenshots/03-modus-runden.png
+!/screenshots/04-welt-erde.png
+!/screenshots/05-welt-mars.png
+!/screenshots/06-welt-dschungel.png
+!/screenshots/07-welt-elektro.png
+!/screenshots/08-boss.png
+!/screenshots/09-karten.png
+!/screenshots/10-sammlung.png
+!/screenshots/11-einstellungen.png
+!/screenshots/12-shop-kisten.png
+!/screenshots/13-gluecksautomaten.png
 /game-studio/
 /templates/
 /project.yaml
