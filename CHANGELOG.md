@@ -1,4 +1,35 @@
 # Changelog
+## v1.96 (01.12.2026) — Couch-Session-Fixes, Galerie, aufgeräumtes Repo
+
+*Hinweis: 1.88–1.95 sind nicht einzeln nachgetragen; die Arbeit daran steht in
+`CHANGELOG`-Lücken bzw. in den Gate-/Handover-Dokumenten.*
+
+- Fix: **Doppel-Spawn im Mehrspieler.** `_spawn_slot_player()` ist jetzt
+  idempotent (drei Pfade riefen es für denselben Slot auf) — die sichtbare Figur
+  blieb vorher stehen, während ein unsichtbarer Schütze von der Kartenmitte
+  feuerte. Beleg: `[COOP][SPAWN] slot=2 idempotent=true figuren=1`.
+- Fix: **Monster schieben die Figur nicht mehr an den Kartenrand.** `sim.gd`
+  trennt `spawn_ausweichen()` (einmalig beim Anlegen) von `monster_ausweichen()`
+  (Tick: blockieren wie eine Wand, zustandslos, Server und Client identisch).
+  Vorher Random-Walk über die Karte, Steuerung wirkungslos.
+  Beleg: `[PROBE][B196-3] drift7=176.83 -> 0.00 px / 60 ticks`.
+- Fix: **Solo-Couch ohne Tod-/Neustart-Loop.** Kein OVER mehr bei einem Sitz,
+  die Overkarte setzt `mouse_filter` im Fight zurück. Lokal belegt, am Gerät
+  noch nicht abgenommen.
+- Neu: **Touch-Emulation der Maus** (`pointing/emulate_touch_from_mouse`) — ein
+  Desktop-Couch-Client konnte über den `TouchScreenButton` nie feuern.
+- Fix: **`verify.sh` wertet Proben als Gate** — `PROBE_FAIL > 0` beendet mit
+  Exit 1, statt „Import 0 Fehler“ als grün zu melden.
+- Neu: **Diag-Modus `shots196`** (13 Galerie-Bilder, 1920×1080, echtes Fenster)
+  und **`slotrtp`** (RTP-Messung). Gemessen: RTP 90,17 %, Gewinn in 21,11 % der
+  Spins über 200.000 Spins à 100 Gold.
+- Neu: **README auf 1.96** — zwei statt drei Spielmodi (Wellen+Shop gibt es seit
+  v1.63 nicht mehr), Stufen heißen Leicht/Normal/Schwer/Hart, komplette neue
+  Bilderserie in `screenshots/`.
+- Aufgeräumt: **Repo enthält nur noch Spielinhalte.** 67 MB Arbeitsmaterial
+  (Alt-APK, alte Screenshots, Pläne, Gate-Berichte) sind raus, `.gitignore`
+  hält die Pfade draußen.
+
 ## v1.87 (24.11.2026) — Controller-HUD auf dem Handy
 
 - Neu: **Handy-HUD als eigener Overlay-Layer** (`scripts/ui/hud_gd.gd` rollen=getaet):

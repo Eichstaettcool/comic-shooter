@@ -648,9 +648,9 @@ var season_mode: Dictionary = {}        # planet_id -> "fixed" | "cycle"
 const SlotMachine = preload("res://scripts/slot_machine.gd")
 
 # B5: einzige Versionsquelle fuer Menue, Log und Export-Preset
-const APP_VERSION := "1.88"
+const APP_VERSION := "1.96"
 
-const APP_BUILD := 88
+const APP_BUILD := 96
 
 # v1.43 (S6.5): Laufzeit-Messung fuers Geraet
 var _perf_lauf_s: float = 0.0
